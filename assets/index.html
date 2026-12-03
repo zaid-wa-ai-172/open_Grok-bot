@@ -44,6 +44,7 @@ header{display:flex;align-items:center;gap:8px;height:52px;padding:0 8px;flex:no
 #col{max-width:44rem;margin:0 auto;padding:8px 12px 20px;display:flex;flex-direction:column;gap:14px;min-height:100%}
 .msg{display:flex;flex-direction:column;max-width:100%;content-visibility:auto;contain-intrinsic-size:auto 80px}
 .msg.user{align-items:flex-end}
+.more{align-self:flex-start;background:none;border:0;color:var(--ink3);padding:2px 6px;margin:0 2px 2px;border-radius:8px;opacity:.7}.more svg{width:18px;height:18px;fill:currentColor;stroke:none}.msg.user .more{align-self:flex-end}
 .bub{border-radius:18px;padding:9px 14px;line-height:1.5;word-break:break-word;overflow-wrap:anywhere}
 .user .bub{background:var(--bubble-user);color:var(--bubble-ink);max-width:82%;white-space:pre-wrap;font-weight:415}
 .bot .bub{background:var(--card);box-shadow:0 0 0 .5px var(--h10);max-width:94%;min-width:44px}
@@ -263,7 +264,7 @@ function defaults(){
   return {keys:{groq:"",gemini:""},bots:[b1,b2],threads:{},active:{bot:b1.id,thread:null}};
 }
 let S;try{S=JSON.parse(localStorage.getItem(KEY))||defaults()}catch(e){S=defaults()}
-const VERSION="4.0";
+const VERSION="5.0";
 S.keys=S.keys||{groq:"",gemini:""};S.threads=S.threads||{};
 S.set=Object.assign({theme:"system",font:"default",haptic:true,defTab:"last",markdown:true,awake:true,showModel:true,speak:false,vibDone:true,secure:false,name:""},S.set||{});
 S.svc=S.svc||{};S.svc.on=Object.assign({groq:true,gemini:true,youtube:true,calendar:true},S.svc.on||{});S.svc.keys=S.svc.keys||{youtube:"",calendar:""};S.svc.custom=S.svc.custom||[];
@@ -428,7 +429,7 @@ function send(){
   stick=true;toBottom(true);setBusy(true);
   let raf=0,dirty=false;
   const paint=()=>{raf=0;if(!dirty)return;dirty=false;el.innerHTML=bodyHtml(reply);toBottom()};
-  const fin=()=>{if(raf)cancelAnimationFrame(raf);dirty=true;paint();cancelFn=null;setBusy(false);if(S.set.vibDone)buzz(25);if(S.set.speak&&reply.content)speakText(reply.content);syncPro();if(!reply.content){reply.content="(no reply)";el.textContent=reply.content}save(true);renderDrawer()};
+  const fin=()=>{if(raf)cancelAnimationFrame(raf);dirty=true;paint();cancelFn=null;setBusy(false);if(S.set.vibDone)buzz(25);if(S.set.speak&&reply.content)speakText(reply.content);syncPro();if(!reply.content){reply.content="(no reply)";el.textContent=reply.content}addMore(el.closest(".msg"));save(true);renderDrawer()};
   cancelFn=startChat(b,history(t,b).slice(0,-0||undefined).filter((m,i,a)=>!(i===a.length-1&&m.role==="assistant"&&!m.content)),
     d=>{reply.content+=d;dirty=true;if(!raf)raf=requestAnimationFrame(paint);save()},
     fin,
@@ -582,6 +583,7 @@ function openSettings(){
     pb.appendChild(grp("App",[
       row({i:"key",t:"API",s:keysCount()?keysCount()+" key"+(keysCount()>1?"s":"")+" saved":"Add your keys",on:openApi}),
       row({i:"spark",t:"Proactive assistant",s:S.pro&&S.pro.enabled?"On \u00b7 "+S.pro.times.join(", "):"Off",on:openProactive}),
+      row({i:"app",t:"Apps and sharing",s:"Share in and out, open apps",on:openAppsPage}),
       row({i:"puzzle",t:"Plugins",s:PLUGINS.filter(p=>plugOn(p.id)).length+" on",on:openPlugins}),
       row({i:"img",t:"Image generation",s:S.img.engine==="gemini"?"Gemini":"Pollinations (free)",on:openImageSettings}),
       row({i:"sliders",t:"Capabilities",on:openCaps}),
@@ -637,14 +639,14 @@ const SERVICES=[
   {id:"groq",name:"Groq",desc:"Chat. Free tier at console.groq.com",url:"https://console.groq.com/keys",chat:true,ph:"gsk_..."},
   {id:"gemini",name:"Gemini",desc:"Chat. Free tier at Google AI Studio",url:"https://aistudio.google.com/apikey",chat:true,ph:"AIza..."},
   {id:"tavily",name:"Tavily search",desc:"Optional. Better web search for the Web search plugin. Free tier at tavily.com",url:"https://app.tavily.com/home",ph:"tvly-..."},
-  {id:"youtube",name:"YouTube Data API",desc:"Optional. Adds views, likes and duration to the YouTube plugin",url:"https://console.cloud.google.com/apis/library/youtube.googleapis.com",ph:"AIza..."},
-  {id:"calendar",name:"Google Calendar API",desc:"For future calendar features",url:"https://console.cloud.google.com/apis/library/calendar-json.googleapis.com",ph:"AIza..."}
+  {id:"youtube",name:"YouTube Data API",desc:"Optional. Powers YouTube search, channel stats and video stats",url:"https://console.cloud.google.com/apis/library/youtube.googleapis.com",ph:"AIza..."},
+  {id:"calendar",name:"Google Calendar API",desc:"Optional. Reads PUBLIC Google calendars only (e.g. holidays). Your private calendar uses the on-phone Calendar plugin instead",url:"https://console.cloud.google.com/apis/library/calendar-json.googleapis.com",ph:"AIza..."}
 ];
 const getKey=s=>s.custom?s.key:(s.chat?S.keys[s.id]:S.svc.keys[s.id])||"";
 function setKey(s,v){v=v.trim();if(s.custom)s.ref.key=v;else if(s.chat)S.keys[s.id]=v;else S.svc.keys[s.id]=v;save();syncPro();renderHeader()}
 function allServices(){return SERVICES.concat(S.svc.custom.map(c=>({id:c.id,name:c.name,desc:c.url||"Custom service",custom:true,ref:c,key:c.key,ph:"Key or token"})))}
 function openApi(){page("API",(pb,el)=>{
-  pb.appendChild(note("Add keys for the services Maus Bot can use. Keys stay on this phone. Groq and Gemini power the chat; the others are saved for upcoming features and are not called yet."));
+  pb.appendChild(note("Add keys for the services Maus Bot can use. Keys stay on this phone. Groq and Gemini power the chat; the others power plugins (YouTube, Calendar, Tavily search)."));
   allServices().forEach(s=>{
     const key=getKey(s);const on=s.custom?s.ref.on!==false:S.svc.on[s.id]!==false;
     const c=document.createElement("div");c.className="svc";
@@ -1235,6 +1237,140 @@ function openCaps(){page("Capabilities",pb=>{
 /* ---------- back button / init ---------- */
 window.__back=()=>{if(sw.classList.contains("on")){closeSheet();return true}if(stack.length){popPage();return true}if(document.body.classList.contains("dr")){dr(false);return true}return false};
 sendBtn.innerHTML=SVG.send;
+/* ================= v5: phone sharing, app launcher, YouTube + Calendar tools ================= */
+IC.more='<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>';
+IC.cal='<rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/>';
+IC.app='<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>';
+const NAT=()=>!!(window.Native);
+/* --- receive shares from other apps --- */
+window.__chkShare=async()=>{
+  let j="";try{j=Native.takeShared()}catch(e){return}
+  if(!j)return;let o;try{o=JSON.parse(j)}catch(e){return}
+  stack.slice().forEach(()=>popPage());dr(false);closeSheet();
+  const txt=(o.text||"").trim();
+  if(txt){inp.value=(inp.value?inp.value+"\n":"")+txt;autosize()}
+  let n=0;
+  for(const d of (o.images||[])){try{const blob=await (await fetch(d)).blob();await addPhoto(new File([blob],"shared.jpg",{type:blob.type||"image/jpeg"}));n++}catch(e){}}
+  inp.focus();updSend&&updSend();
+  toast(n&&txt?"Shared text and "+n+" image"+(n>1?"s":"")+" added":n?"Shared "+n+" image"+(n>1?"s":"")+" attached":txt?"Shared text added to the message box":"Nothing readable was shared",!(n||txt));
+};
+setTimeout(()=>window.__chkShare(),700);
+/* --- per-message actions (copy, share, read aloud) --- */
+function addMore(d){if(!d||d.querySelector(".more"))return;const b=document.createElement("button");b.className="more";b.type="button";b.setAttribute("aria-label","Message actions");b.innerHTML=ico("more");d.appendChild(b)}
+(function(){const _m=msgEl;msgEl=function(m,i){const d=_m(m,i);if(m.content&&!m.pending&&!(m.image&&m.image.pending))addMore(d);return d}})();
+col.addEventListener("click",e=>{
+  const mb=e.target.closest(".more");if(!mb)return;
+  const d=mb.closest(".msg"),t=curThread();if(!t)return;const m=t.messages[+d.dataset.i];if(!m)return;
+  const txt=m.content||"";
+  openSheet(`<h2>Message</h2><div id="sbody"><div class="grp" id="mg" style="margin-top:6px"></div></div>`);
+  const g=$("#mg");
+  g.appendChild(row({i:"copy",t:"Copy text",on:()=>{copyText(txt);closeSheet();toast("Copied")}}));
+  g.appendChild(row({i:"share",t:"Share text",s:"Send to any app",on:()=>{closeSheet();shareText(txt)}}));
+  if(m.image&&m.image.src)g.appendChild(row({i:"img",t:"Share image",s:"Send the picture to any app",on:()=>{closeSheet();shareImage(m.image.src,m.image.prompt)}}));
+  if(m.role!=="user")g.appendChild(row({i:"wave",t:"Read aloud",on:()=>{closeSheet();speakText(txt)}}));
+});
+function shareImage(src,cap){let ok=false;try{ok=NAT()&&Native.shareImage&&Native.shareImage(src,cap||"")}catch(e){}if(!ok)toast("Couldn't share that image",true)}
+(function(){const _i=imageHtml;imageHtml=function(m){let h=_i(m);if(m.image&&!m.image.pending&&m.image.src)h=h.replace('<button data-view=','<button data-shimg="'+esc(m.image.src)+'">Share</button><button data-view=');return h}})();
+col.addEventListener("click",e=>{const s=e.target.closest("[data-shimg]");if(s)shareImage(s.dataset.shimg,"")});
+/* --- app launcher --- */
+function openApp(q){let r;try{r=JSON.parse(Native.openApp(String(q||"")))}catch(e){throw new Error("App launching only works inside the Android app")}if(!r.ok)throw new Error(r.error||"couldn't open");return r.app}
+function installedApps(){try{return JSON.parse(Native.listApps())}catch(e){return[]}}
+function openAppsPage(){page("Apps and sharing",(pb,el)=>{
+  pb.appendChild(note("<b>Receive:</b> in any app, tap Share and pick Maus Bot. Text and links go into the message box, pictures attach to it (up to 4). <b>Send out:</b> tap the \u22ef under any message to copy, share or read it aloud; generated images have a Share button. <b>Open apps:</b> tap an app below, or ask the bot (\u201copen YouTube\u201d) when the Open apps plugin is on."));
+  const f=document.createElement("div");f.className="fld pf";f.innerHTML=`<label>Open an app</label><input id="appq" placeholder="Search installed apps" autocapitalize="off" spellcheck="false">`;pb.appendChild(f);
+  const list=document.createElement("div");pb.appendChild(list);
+  const apps=installedApps();
+  const draw=()=>{const q=f.querySelector("input").value.trim().toLowerCase();list.innerHTML="";
+    const rows=apps.filter(a=>!q||a.n.toLowerCase().includes(q)).slice(0,60).map(a=>row({i:"app",t:esc(a.n),s:esc(a.p),on:()=>{try{const r=JSON.parse(Native.openApp(a.p));if(!r.ok)toast(r.error,true)}catch(e){toast("Couldn't open",true)}}}));
+    if(rows.length)list.appendChild(grp("",rows));else list.appendChild(note(apps.length?"No match.":"The app list is only available inside the Android app."))};
+  f.querySelector("input").oninput=draw;draw();
+  pb.appendChild(note("Not possible: reading another app's chats, files or data. Android keeps every app's data private, so Maus Bot can only open apps and exchange what you share to it."))})}
+/* --- YouTube tools (needs a YouTube Data API key) --- */
+async function ytGet(path,params){
+  const key=(S.svc.keys.youtube||"").trim();
+  if(!key)throw new Error("Add a YouTube Data API key in Settings > API first");
+  if(S.svc.on.youtube===false)throw new Error("YouTube is turned off in API settings");
+  const q=Object.keys(params).map(k=>k+"="+encodeURIComponent(params[k])).join("&");
+  const r=await httpReq("https://www.googleapis.com/youtube/v3/"+path+"?"+q+"&key="+encodeURIComponent(key));
+  let j={};try{j=JSON.parse(r.body)}catch(e){}
+  if(r.status>=400)throw new Error("YouTube API: "+((j.error&&j.error.message)||"HTTP "+r.status).replace(/<[^>]+>/g,"").slice(0,200));
+  return j;
+}
+const nfmt=n=>n==null?"hidden":Number(n).toLocaleString("en-US");
+const durFmt=d=>{const m=/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d||"");if(!m)return d||"";const h=+m[1]||0,mi=+m[2]||0,s=+m[3]||0;return h?`${h}:${String(mi).padStart(2,"0")}:${String(s).padStart(2,"0")}`:`${mi}:${String(s).padStart(2,"0")}`};
+async function ytSearch(query,type,max){
+  type=type==="channel"?"channel":"video";max=Math.min(10,Math.max(1,+max||5));
+  const j=await ytGet("search",{part:"snippet",type,maxResults:max,q:query});
+  const items=j.items||[];if(!items.length)return "No results.";
+  if(type==="channel")return items.map((x,i)=>`${i+1}. ${x.snippet.channelTitle||x.snippet.title}\nChannel ID: ${x.id.channelId}\nhttps://www.youtube.com/channel/${x.id.channelId}\n${(x.snippet.description||"").slice(0,160)}`).join("\n\n");
+  const ids=items.map(x=>x.id.videoId).filter(Boolean).join(",");const st={};
+  try{const v=await ytGet("videos",{part:"statistics,contentDetails",id:ids});(v.items||[]).forEach(x=>st[x.id]=x)}catch(e){}
+  return items.map((x,i)=>{const id=x.id.videoId,s=st[id];return `${i+1}. ${x.snippet.title}\nChannel: ${x.snippet.channelTitle} \u00b7 ${x.snippet.publishedAt.slice(0,10)}${s?` \u00b7 ${nfmt(s.statistics.viewCount)} views \u00b7 ${durFmt(s.contentDetails.duration)}`:""}\nhttps://www.youtube.com/watch?v=${id}`}).join("\n\n");
+}
+async function ytChannel(ch){
+  ch=String(ch||"").trim();if(!ch)throw new Error("need a channel");
+  let p={part:"snippet,statistics,contentDetails"};
+  let m=/youtube\.com\/channel\/(UC[\w-]{22})/.exec(ch)||/^(UC[\w-]{22})$/.exec(ch);
+  const hm=/youtube\.com\/(@[\w.-]+)/.exec(ch)||/^(@[\w.-]+)$/.exec(ch);
+  if(m)p.id=m[1];else if(hm)p.forHandle=hm[1];
+  else{const s=await ytGet("search",{part:"snippet",type:"channel",maxResults:1,q:ch});const it=(s.items||[])[0];if(!it)throw new Error("No channel found for "+ch);p.id=it.id.channelId}
+  const j=await ytGet("channels",p);const c=(j.items||[])[0];if(!c)throw new Error("Channel not found");
+  const st=c.statistics||{};let out=[`Channel: ${c.snippet.title}${c.snippet.customUrl?" ("+c.snippet.customUrl+")":""}`,
+    "Subscribers: "+(st.hiddenSubscriberCount?"hidden":nfmt(st.subscriberCount)),"Total views: "+nfmt(st.viewCount),"Videos: "+nfmt(st.videoCount),"Created: "+(c.snippet.publishedAt||"").slice(0,10),"Link: https://www.youtube.com/channel/"+c.id];
+  if(c.snippet.description)out.push("About: "+c.snippet.description.slice(0,300));
+  try{const up=c.contentDetails.relatedPlaylists.uploads;const pl=await ytGet("playlistItems",{part:"snippet",maxResults:3,playlistId:up});const l=(pl.items||[]).map(x=>`- ${x.snippet.title} (${(x.snippet.publishedAt||"").slice(0,10)}) https://www.youtube.com/watch?v=${x.snippet.resourceId.videoId}`);if(l.length)out.push("Latest uploads:\n"+l.join("\n"))}catch(e){}
+  return out.join("\n");
+}
+async function ytVideo(u){
+  const id=ytId(u);if(!id)throw new Error("Need a YouTube link or 11-character video ID");
+  const j=await ytGet("videos",{part:"snippet,statistics,contentDetails",id});const v=(j.items||[])[0];if(!v)throw new Error("Video not found");
+  const st=v.statistics||{};
+  return [`Title: ${v.snippet.title}`,`Channel: ${v.snippet.channelTitle}`,"Views: "+nfmt(st.viewCount),"Likes: "+nfmt(st.likeCount),"Comments: "+(st.commentCount==null?"off":nfmt(st.commentCount)),"Duration: "+durFmt(v.contentDetails.duration),"Published: "+v.snippet.publishedAt.slice(0,10),"Link: https://www.youtube.com/watch?v="+id,"Description: "+(v.snippet.description||"").slice(0,400)].join("\n");
+}
+(function(){const p=PLUGINS.find(x=>x.id==="yt");p.name="YouTube";p.desc="Search videos and channels, and get channel and video stats. Needs a YouTube Data API key in API. Pasted links still give title and channel without one.";
+  p.tools.push(
+    {name:"youtube_search",description:"Search YouTube for videos or channels. Returns titles, channels, dates, views and links.",params:{query:{type:"string"},type:{type:"string",description:"video (default) or channel"},max_results:{type:"number",description:"1 to 10, default 5"}},req:["query"],run:a=>ytSearch(a.query,a.type,a.max_results)},
+    {name:"youtube_channel_stats",description:"Get a YouTube channel's subscribers, total views, video count and latest uploads. Accepts a channel name, @handle, channel link or channel ID.",params:{channel:{type:"string",description:"name, @handle, link or UC... ID"}},req:["channel"],run:a=>ytChannel(a.channel)},
+    {name:"youtube_video_stats",description:"Get a YouTube video's views, likes, comments, duration and publish date from its link or ID. Needs the YouTube API key.",params:{video:{type:"string",description:"video link or 11-character ID"}},req:["video"],run:a=>ytVideo(a.video)});
+})();
+/* --- Calendar tools --- */
+async function calPublic(id,days,max,query){
+  const key=(S.svc.keys.calendar||"").trim();
+  if(!key)throw new Error("Add a Google Calendar API key in Settings > API first (public calendars only)");
+  if(S.svc.on.calendar===false)throw new Error("Google Calendar is turned off in API settings");
+  id=String(id||"").trim();if(!id)throw new Error("need a calendar ID");
+  const now=new Date(),to=new Date(Date.now()+(Math.min(366,Math.max(1,+days||30)))*864e5);
+  let u=`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(id)}/events?singleEvents=true&orderBy=startTime&maxResults=${Math.min(25,Math.max(1,+max||10))}&timeMin=${encodeURIComponent(now.toISOString())}&timeMax=${encodeURIComponent(to.toISOString())}&key=${encodeURIComponent(key)}`;
+  if(query)u+="&q="+encodeURIComponent(query);
+  const r=await httpReq(u);let j={};try{j=JSON.parse(r.body)}catch(e){}
+  if(r.status>=400){const msg=(j.error&&j.error.message)||"HTTP "+r.status;throw new Error(r.status===404?"Calendar not found, or it is not public. An API key can only read public calendars.":"Calendar API: "+msg.slice(0,200))}
+  const it=j.items||[];if(!it.length)return `No events in the next ${days||30} days on "${j.summary||id}".`;
+  return `Calendar: ${j.summary||id}\n`+it.map(e=>{const s=e.start&&(e.start.dateTime||e.start.date)||"";return `- ${s.replace("T"," ").slice(0,16)}  ${e.summary||"(no title)"}${e.location?" @ "+e.location:""}`}).join("\n");
+}
+async function calMine(days,max){
+  if(!NAT()||!Native.calHasPerm)throw new Error("Only available inside the Android app");
+  if(!Native.calHasPerm()){Native.calRequest();throw new Error("Calendar permission was just requested. Tell the user to tap Allow, then ask again.")}
+  const d=Math.min(60,Math.max(1,+days||7));let arr=[];try{arr=JSON.parse(Native.calEvents(Date.now(),Date.now()+d*864e5,Math.min(40,Math.max(1,+max||15))))}catch(e){throw new Error("Couldn't read the calendar")}
+  if(!arr.length)return `No events on this phone's calendar in the next ${d} days.`;
+  return arr.map(e=>{const s=new Date(e.b);const when=e.ad?s.toLocaleDateString([], {weekday:"short",month:"short",day:"numeric"})+" (all day)":s.toLocaleString([], {weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})+" to "+new Date(e.e).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});return `- ${when}  ${e.t||"(no title)"}${e.l?" @ "+e.l:""}${e.c?" ["+e.c+"]":""}`}).join("\n");
+}
+async function calAdd(a){
+  const s=new Date(a.start);if(isNaN(+s))throw new Error("start must be a date-time like 2026-12-05T15:00");
+  let e=a.end?new Date(a.end):new Date(+s+36e5);if(isNaN(+e))e=new Date(+s+36e5);
+  if(!NAT()||!Native.addCalendarEvent)throw new Error("Only available inside the Android app");
+  if(!Native.addCalendarEvent(String(a.title||"Event"),+s,+e,String(a.location||""),String(a.notes||"")))throw new Error("No calendar app found");
+  return "Opened the Calendar app with the event filled in. The user must tap Save there; nothing is saved until they do.";
+}
+PLUGINS.push(
+ {id:"cal",name:"Calendar",desc:"Read events on this phone's calendar (asks permission), add events through your Calendar app, and read public Google calendars such as holidays with an API key.",icon:"cal",tools:[
+   {name:"my_calendar_events",description:"List upcoming events from the calendar(s) on this phone, including the synced Google calendar. Read only.",params:{days_ahead:{type:"number",description:"default 7, max 60"},max_results:{type:"number",description:"default 15"}},req:[],run:a=>calMine(a.days_ahead,a.max_results)},
+   {name:"add_calendar_event",description:"Open the phone's Calendar app with a new event pre-filled. The user still has to tap Save.",params:{title:{type:"string"},start:{type:"string",description:"local date-time, e.g. 2026-12-05T15:00"},end:{type:"string",description:"optional local date-time"},location:{type:"string"},notes:{type:"string"}},req:["title","start"],run:calAdd},
+   {name:"public_calendar_events",description:"List upcoming events from a PUBLIC Google calendar by its calendar ID, e.g. en.indian#holiday@group.v.calendar.google.com for Indian holidays (swap 'indian' for another country, e.g. en.usa). Cannot read private calendars.",params:{calendar_id:{type:"string"},days_ahead:{type:"number",description:"default 30"},max_results:{type:"number",description:"default 10"},query:{type:"string",description:"optional text filter"}},req:["calendar_id"],run:a=>calPublic(a.calendar_id,a.days_ahead,a.max_results,a.query)}]},
+ {id:"apps",name:"Open apps",desc:"Lets the bot open an installed app on this phone by name (\u201copen YouTube\u201d). It only opens the app. It cannot read what is inside other apps.",icon:"app",tools:[
+   {name:"open_app",description:"Open an installed Android app by its name (e.g. YouTube, WhatsApp, Maps) or package name.",params:{app:{type:"string",description:"app name or package"}},req:["app"],run:async a=>"Opened "+openApp(a.app)},
+   {name:"list_apps",description:"List launchable apps installed on this phone (names only).",params:{},req:[],run:async()=>{const l=installedApps();if(!l.length)throw new Error("App list unavailable");return l.map(x=>x.n).slice(0,150).join(", ")}}]}
+);
+
 renderChat();renderDrawer();
 if(!S.keys.groq&&!S.keys.gemini)setTimeout(()=>{if(!sw.classList.contains("on")&&!stack.length)openApi()},500);
 setTimeout(()=>window.__resume(),300);

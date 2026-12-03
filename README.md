@@ -12,7 +12,11 @@ It is a native WebView shell (about 550 KB APK) around a single-file web app. It
 - **Attachments**: photos (vision) and documents (PDF, DOCX, XLSX, PPTX, CSV, text), read on the device
 - **Voice**: Android speech-to-text input and text-to-speech replies with a voice picker
 - **Image generation**: free Pollinations by default, optional Gemini image models (paid-only on Google's side)
-- **Plugins**: web search, calculator, units and currency, YouTube info, date and time, memory. The model calls them as tools
+- **Plugins**: web search, calculator, units and currency, YouTube, calendar, open apps, date and time, memory. The model calls them as tools
+- **Share in and out**: Maus Bot appears in Android's share sheet (text and links fill the message box, images attach). Tap the dots under a message to copy, share or read it aloud; generated images have a Share button
+- **Open apps**: a tool and a picker to launch installed apps by name
+- **YouTube (read only, API key)**: search videos and channels, channel stats and latest uploads, video stats
+- **Calendar**: read events from the phone's calendar (asks permission), add events through your Calendar app (you tap Save), read public Google calendars such as holidays with an API key
 - **Proactive assistant**: local scheduled check-in notifications (no push server)
 - Light, dark and system themes, Settings pages in the style of Claude's mobile app
 
@@ -25,6 +29,10 @@ It is a native WebView shell (about 550 KB APK) around a single-file web app. It
 | Settings | Voice | Plugins |
 |---|---|---|
 | ![settings](docs/settings.png) | ![voice](docs/voice.png) | ![plugins](docs/plugins.png) |
+
+| Apps and sharing | Message actions |
+|---|---|
+| ![apps](docs/apps.png) | ![actions](docs/message-actions.png) |
 
 ## Getting keys
 
@@ -65,3 +73,9 @@ The web app lives in `assets/index.html`. You can open it in desktop Chrome to w
 ## License
 
 MIT. See [LICENSE](LICENSE) and [THIRD_PARTY.md](THIRD_PARTY.md).
+
+## Limits
+
+- Android keeps other apps' data private, so the app cannot read other apps' chats or files. It can open apps and exchange what you share to it.
+- YouTube uses a read-only API key. Managing a channel (uploads, comment replies) needs Google OAuth and is not included.
+- Private Google Calendar access through the API needs OAuth and is not included; the on-phone calendar plugin covers your own events.

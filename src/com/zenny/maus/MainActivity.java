@@ -62,9 +62,41 @@ public class MainActivity extends Activity {
       }
     });
     setContentView(web);
+    captureShare(getIntent());
     web.loadUrl("file:///android_asset/index.html");
   }
 
+  String sharedJson = null;
+  void captureShare(android.content.Intent i) {
+    if (i == null) return;
+    String a = i.getAction();
+    if (!android.content.Intent.ACTION_SEND.equals(a) && !android.content.Intent.ACTION_SEND_MULTIPLE.equals(a)) return;
+    try {
+      JSONObject o = new JSONObject();
+      String t = i.getStringExtra(android.content.Intent.EXTRA_TEXT);
+      if (t != null) o.put("text", t.length() > 20000 ? t.substring(0, 20000) : t);
+      ArrayList<Uri> us = new ArrayList<>();
+      if (android.content.Intent.ACTION_SEND.equals(a)) { Uri u = (Uri) i.getParcelableExtra(android.content.Intent.EXTRA_STREAM); if (u != null) us.add(u); }
+      else { ArrayList<Uri> l = i.getParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM); if (l != null) us.addAll(l); }
+      JSONArray imgs = new JSONArray();
+      for (Uri u : us) {
+        if (imgs.length() >= 4) break;
+        try {
+          String ty = getContentResolver().getType(u);
+          if (ty == null || !ty.startsWith("image/")) continue;
+          InputStream in = getContentResolver().openInputStream(u);
+          ByteArrayOutputStream bo = new ByteArrayOutputStream(); byte[] buf = new byte[16384]; int n; int tot = 0;
+          while ((n = in.read(buf)) > 0) { tot += n; if (tot > 15 * 1024 * 1024) break; bo.write(buf, 0, n); }
+          in.close();
+          if (tot > 15 * 1024 * 1024) continue;
+          imgs.put("data:" + ty + ";base64," + android.util.Base64.encodeToString(bo.toByteArray(), android.util.Base64.NO_WRAP));
+        } catch (Exception e) {}
+      }
+      o.put("images", imgs);
+      sharedJson = o.toString();
+    } catch (Exception e) {}
+    setIntent(new android.content.Intent());
+  }
   ValueCallback<Uri[]> fileCb;
   android.speech.SpeechRecognizer sr;
   android.speech.tts.TextToSpeech tts;
@@ -389,6 +421,95 @@ public class MainActivity extends Activity {
         startActivity(android.content.Intent.createChooser(i, "Share"));
       });
     }
+    @JavascriptInterface public String takeShared() { String s = sharedJson; sharedJson = null; return s == null ? "" : s; }
+    @JavascriptInterface public boolean shareImage(final String src, final String cap) {
+      try {
+        File dir = new File(getFilesDir(), "img"); dir.mkdirs();
+        File f;
+        if (src.startsWith("file://")) f = new File(Uri.parse(src).getPath());
+        else if (src.startsWith("data:")) {
+          byte[] d = android.util.Base64.decode(src.substring(src.indexOf(',') + 1), 0);
+          f = new File(dir, "share_" + System.currentTimeMillis() + (src.contains("png") ? ".png" : src.contains("webp") ? ".webp" : ".jpg"));
+          FileOutputStream os = new FileOutputStream(f); os.write(d); os.close();
+        } else return false;
+        if (!f.getCanonicalPath().startsWith(dir.getCanonicalPath() + "/") || !f.isFile()) return false;
+        final Uri u = Uri.parse("content://com.zenny.maus.share/img/" + Uri.encode(f.getName()));
+        final String ty = f.getName().endsWith(".png") ? "image/png" : f.getName().endsWith(".webp") ? "image/webp" : "image/jpeg";
+        runOnUiThread(() -> {
+          android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_SEND);
+          i.setType(ty); i.putExtra(android.content.Intent.EXTRA_STREAM, u);
+          if (cap != null && cap.length() > 0) i.putExtra(android.content.Intent.EXTRA_TEXT, cap);
+          i.setClipData(android.content.ClipData.newRawUri("image", u));
+          i.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+          startActivity(android.content.Intent.createChooser(i, "Share image"));
+        });
+        return true;
+      } catch (Exception e) { return false; }
+    }
+    @JavascriptInterface public String listApps() {
+      try {
+        android.content.pm.PackageManager pm = getPackageManager();
+        android.content.Intent m = new android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER);
+        List<android.content.pm.ResolveInfo> l = pm.queryIntentActivities(m, 0);
+        TreeMap<String, String> map = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (android.content.pm.ResolveInfo r : l) { String pk = r.activityInfo.packageName; if (pk.equals(getPackageName())) continue; map.put(String.valueOf(r.loadLabel(pm)) + " " + pk, pk); }
+        JSONArray a = new JSONArray();
+        for (Map.Entry<String, String> e : map.entrySet()) { JSONObject o = new JSONObject(); o.put("n", e.getKey().substring(0, e.getKey().length() - e.getValue().length() - 1)); o.put("p", e.getValue()); a.put(o); }
+        return a.toString();
+      } catch (Exception e) { return "[]"; }
+    }
+    @JavascriptInterface public String openApp(String q) {
+      try {
+        q = q == null ? "" : q.trim();
+        android.content.pm.PackageManager pm = getPackageManager();
+        String pkg = null, label = q;
+        if (q.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) pkg = q;
+        else {
+          String ql = q.toLowerCase(); int best = 0;
+          JSONArray a = new JSONArray(listApps());
+          for (int i = 0; i < a.length(); i++) {
+            String n = a.getJSONObject(i).getString("n").toLowerCase(); int sc = n.equals(ql) ? 3 : n.startsWith(ql) ? 2 : (ql.length() > 1 && n.contains(ql)) ? 1 : 0;
+            if (sc > best) { best = sc; pkg = a.getJSONObject(i).getString("p"); label = a.getJSONObject(i).getString("n"); }
+          }
+        }
+        if (pkg == null) return new JSONObject().put("ok", false).put("error", "No installed app matches \"" + q + "\"").toString();
+        final android.content.Intent li = pm.getLaunchIntentForPackage(pkg);
+        if (li == null) return new JSONObject().put("ok", false).put("error", "That app is not installed or can't be opened").toString();
+        li.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        runOnUiThread(() -> { try { startActivity(li); } catch (Exception e) {} });
+        return new JSONObject().put("ok", true).put("app", label).toString();
+      } catch (Exception e) { return "{\"ok\":false,\"error\":\"launch failed\"}"; }
+    }
+    @JavascriptInterface public boolean calHasPerm() { return android.os.Build.VERSION.SDK_INT < 23 || checkSelfPermission("android.permission.READ_CALENDAR") == android.content.pm.PackageManager.PERMISSION_GRANTED; }
+    @JavascriptInterface public void calRequest() { runOnUiThread(() -> requestPermissions(new String[]{"android.permission.READ_CALENDAR"}, 79)); }
+    @JavascriptInterface public String calEvents(long from, long to, int max) {
+      JSONArray out = new JSONArray();
+      try {
+        android.net.Uri.Builder b = android.provider.CalendarContract.Instances.CONTENT_URI.buildUpon();
+        android.content.ContentUris.appendId(b, from); android.content.ContentUris.appendId(b, to);
+        android.database.Cursor c = getContentResolver().query(b.build(), new String[]{"title", "begin", "end", "eventLocation", "allDay", "calendar_displayName"}, null, null, "begin ASC");
+        if (c != null) {
+          while (c.moveToNext() && out.length() < max) {
+            JSONObject o = new JSONObject();
+            o.put("t", c.getString(0)); o.put("b", c.getLong(1)); o.put("e", c.getLong(2)); o.put("l", c.getString(3)); o.put("ad", c.getInt(4) == 1); o.put("c", c.getString(5));
+            out.put(o);
+          }
+          c.close();
+        }
+      } catch (Exception e) {}
+      return out.toString();
+    }
+    @JavascriptInterface public boolean addCalendarEvent(final String title, final long s, final long e, final String loc, final String notes) {
+      try {
+        final android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_INSERT, android.provider.CalendarContract.Events.CONTENT_URI);
+        i.putExtra("title", title); i.putExtra("beginTime", s); i.putExtra("endTime", e);
+        if (loc != null && loc.length() > 0) i.putExtra("eventLocation", loc);
+        if (notes != null && notes.length() > 0) i.putExtra("description", notes);
+        if (i.resolveActivity(getPackageManager()) == null) return false;
+        runOnUiThread(() -> { try { startActivity(i); } catch (Exception x) {} });
+        return true;
+      } catch (Exception x) { return false; }
+    }
     @JavascriptInterface public void secure(final boolean on) {
       runOnUiThread(() -> { if (on) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE); else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE); });
     }
@@ -397,7 +518,7 @@ public class MainActivity extends Activity {
   }
 
   @Override protected void onResume() { super.onResume(); if (web != null) web.evaluateJavascript("window.__resume&&window.__resume()", null); }
-  @Override protected void onNewIntent(android.content.Intent i) { super.onNewIntent(i); setIntent(i); }
+  @Override protected void onNewIntent(android.content.Intent i) { super.onNewIntent(i); setIntent(i); captureShare(i); if (sharedJson != null) js("window.__chkShare&&window.__chkShare()"); }
 
   @Override public void onConfigurationChanged(android.content.res.Configuration nc) {
     super.onConfigurationChanged(nc);
