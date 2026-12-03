@@ -1,0 +1,67 @@
+# Maus Bot
+
+A lightweight Android chat app for Groq and Google Gemini, with a dark Grok-style look. Bring your own free API keys. No server, no account, no analytics. Everything stays on the phone.
+
+It is a native WebView shell (about 550 KB APK) around a single-file web app. It is **not** the OpenMausBot engine; the look is inspired by [OpenMausBot](https://github.com/milind-soni/OpenMausBot).
+
+## Features
+
+- Streaming chat, Markdown, per-agent threads and history
+- **Agents**: unlimited custom agents with name, photo, job, personality, system instructions, provider and model per agent, per-agent tools, per-agent memory, duplicate, archive, delete, JSON import and export, and templates
+- **Profile**: name, nickname, photo and custom instructions applied to every chat
+- **Attachments**: photos (vision) and documents (PDF, DOCX, XLSX, PPTX, CSV, text), read on the device
+- **Voice**: Android speech-to-text input and text-to-speech replies with a voice picker
+- **Image generation**: free Pollinations by default, optional Gemini image models (paid-only on Google's side)
+- **Plugins**: web search, calculator, units and currency, YouTube info, date and time, memory. The model calls them as tools
+- **Proactive assistant**: local scheduled check-in notifications (no push server)
+- Light, dark and system themes, Settings pages in the style of Claude's mobile app
+
+## Screenshots
+
+| Chat | Profile | Agent editor |
+|---|---|---|
+| ![chat](docs/chat-attach.png) | ![profile](docs/profile.png) | ![agent](docs/agent-editor.png) |
+
+| Settings | Voice | Plugins |
+|---|---|---|
+| ![settings](docs/settings.png) | ![voice](docs/voice.png) | ![plugins](docs/plugins.png) |
+
+## Getting keys
+
+- Groq: https://console.groq.com/keys (free tier)
+- Gemini: https://aistudio.google.com/apikey (free tier for chat)
+- Optional: Tavily (better web search), YouTube Data API (video stats)
+
+Open the app, go to Settings > API and paste your keys. They are stored only on the device and sent only to the provider you chose.
+
+## Build
+
+You need JDK 17+, the Android SDK (build-tools 33.0.2, platform android-33) and `zip`.
+
+```sh
+export ANDROID_HOME=$HOME/Android/Sdk
+VC=1 VN=1.0 ./build.sh        # output: build/MausBot.apk
+```
+
+It uses aapt2, javac, d8, zipalign and apksigner directly, with no Gradle. Without `KS` set it creates a throwaway debug keystore. To sign with your own key: `KS=my.jks KS_PASS=... KS_ALIAS=... ./build.sh`. Keep the same key and raise `VC` for each release so updates install over the old version.
+
+The web app lives in `assets/index.html`. You can open it in desktop Chrome to work on the UI; the Android bridge (`window.Native`) is optional and the app falls back to browser APIs.
+
+## Layout
+
+- `assets/index.html` the whole UI and logic
+- `assets/lib/` pdf.js for PDF text extraction
+- `src/com/zenny/maus/` `MainActivity` (WebView bridge: streaming HTTP, file chooser, speech, gallery and downloads), `Proactive`, `AlarmReceiver`, `BootReceiver`
+- `res/` icons and styles, `AndroidManifest.xml`
+
+## Limits
+
+- Not tested on every phone. Speech recognition needs the Google app or another recognizer.
+- Free-tier model limits apply. Large files can be rejected by Groq's free plan.
+- Free web search scrapes public search pages and can break. A Tavily key is the stable option.
+- Gemini image models have no free tier. Pollinations is free but limited to about one image per 45 seconds.
+- No voice cloning, code execution or server-side features.
+
+## License
+
+MIT. See [LICENSE](LICENSE) and [THIRD_PARTY.md](THIRD_PARTY.md).
