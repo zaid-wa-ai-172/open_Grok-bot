@@ -1,6 +1,6 @@
-# Maus Bot
+# open_Grok-bot (mobile version)
 
-A lightweight Android chat app for Groq and Google Gemini, with a dark Grok-style look. Bring your own free API keys. No server, no account, no analytics. Everything stays on the phone.
+The Android app is called Maus Bot. A lightweight Android chat app for Groq and Google Gemini, with a dark Grok-style look. Bring your own free API keys. No server, no account, no analytics. Everything stays on the phone.
 
 It is a native WebView shell (about 550 KB APK) around a single-file web app. It is **not** the OpenMausBot engine; the look is inspired by [OpenMausBot](https://github.com/milind-soni/OpenMausBot).
 
