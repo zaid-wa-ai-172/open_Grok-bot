@@ -4,3 +4,6 @@ build/
 *.apk
 .DS_Store
 node_modules/
+desktop/node_modules/
+desktop/dist/
+desktop/app/

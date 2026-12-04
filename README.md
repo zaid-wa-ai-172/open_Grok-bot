@@ -97,3 +97,11 @@ MIT. See [LICENSE](LICENSE) and [THIRD_PARTY.md](THIRD_PARTY.md).
 ## v6.2
 
 - Gemini models updated: gemini-3.8-flash, gemini-3.5-flash-lite, gemini-4-hydrogen (all free-tier). Saved bots on old gemini-1.x/2.x names are moved over automatically.
+
+## Desktop (Windows, Mac, Linux)
+
+The `desktop/` folder wraps the same web app in Electron, so chats, keys, Groq/Gemini, login and sync work the same. Android-only features (open other apps, calendar, scheduled check-ins, share to apps) are not available on desktop. Builds come from the "Desktop builds" GitHub Action and are attached to releases tagged `desktop-v*`.
+
+The installers are not code-signed (no paid certificates). Windows: SmartScreen says unknown publisher, click More info then Run anyway. Mac: right-click the app, choose Open the first time; if macOS says it is damaged, run `xattr -cr "/Applications/Maus Bot.app"`. Linux: make the AppImage executable (`chmod +x`) and run it, or install the .deb.
+
+Run from source: `cd desktop && npm install && npm start`.
