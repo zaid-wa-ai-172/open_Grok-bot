@@ -79,3 +79,11 @@ MIT. See [LICENSE](LICENSE) and [THIRD_PARTY.md](THIRD_PARTY.md).
 - Android keeps other apps' data private, so the app cannot read other apps' chats or files. It can open apps and exchange what you share to it.
 - YouTube uses a read-only API key. Managing a channel (uploads, comment replies) needs Google OAuth and is not included.
 - Private Google Calendar access through the API needs OAuth and is not included; the on-phone calendar plugin covers your own events.
+
+## v6.0
+
+- New chrome Maus logo (app icon and avatar).
+- Animated agent avatars: each agent gets its own colour and blob shape with white eyes that blink and follow your finger. They float, squish while the bot is thinking and pop when tapped. Settings has an "Animated avatars" toggle.
+- The 3D look is CSS/SVG shading, not a real 3D engine.
+- Signing key changed in v6. Uninstall v5 first, then install v6.
+- Not included: login or cloud sync. Data stays on the device.
