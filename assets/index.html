@@ -269,7 +269,7 @@ body.noanim .av3,body.noanim .av3 *,body.noanim .av3::after,body.noanim .av3i::a
 const COLORS={green:"#009957",blue:"#377FE6",red:"#D94B52",orange:"#E78531",purple:"#8057C8",cyan:"#0EA5C6",pink:"#D84F8B",yellow:"#D8A729",teal:"#01A492",coral:"#E5634E",silver:"#A8ADB4"};
 const PROVIDERS={
   groq:{name:"Groq",keyUrl:"https://console.groq.com/keys",models:["openai/gpt-oss-120b","openai/gpt-oss-20b"],fast:"openai/gpt-oss-20b"},
-  gemini:{name:"Gemini",keyUrl:"https://aistudio.google.com/apikey",models:["gemini-2.5-flash","gemini-2.5-flash-lite","gemini-2.5-pro"],fast:"gemini-2.5-flash-lite"}
+  gemini:{name:"Gemini",keyUrl:"https://aistudio.google.com/apikey",models:["gemini-3.8-flash","gemini-3.5-flash-lite","gemini-4-hydrogen"],fast:"gemini-3.5-flash-lite"}
 };
 const SVG={send:'<svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',stop:'<svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>',
   x:'<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',chev:'<svg viewBox="0 0 24 24" style="width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M6 9l6 6 6-6"/></svg>'};
@@ -281,16 +281,17 @@ const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).sli
 const KEY="maus.v1";
 function defaults(){
   const b1={id:uid(),name:"Maus",color:"green",photo:"logo",provider:"groq",model:"openai/gpt-oss-120b",desc:"Fast, friendly and to the point.",instructions:"You are Maus, a quick, friendly assistant. Be concise and direct. Use Markdown when it helps."};
-  const b2={id:uid(),name:"Nova",color:"blue",provider:"gemini",model:"gemini-2.5-flash",desc:"Thinks things through. Good with long questions.",instructions:"You are Nova, a thoughtful assistant. Give clear, well-structured answers. Use Markdown when it helps."};
+  const b2={id:uid(),name:"Nova",color:"blue",provider:"gemini",model:"gemini-3.8-flash",desc:"Thinks things through. Good with long questions.",instructions:"You are Nova, a thoughtful assistant. Give clear, well-structured answers. Use Markdown when it helps."};
   return {keys:{groq:"",gemini:""},bots:[b1,b2],threads:{},active:{bot:b1.id,thread:null}};
 }
 let S;try{S=JSON.parse(localStorage.getItem(KEY))||defaults()}catch(e){S=defaults()}
-const VERSION="6.1";
+const VERSION="6.2";
 S.keys=S.keys||{groq:"",gemini:""};S.threads=S.threads||{};
 S.set=Object.assign({theme:"system",font:"default",haptic:true,defTab:"last",markdown:true,awake:true,showModel:true,speak:false,vibDone:true,secure:false,name:""},S.set||{});
 S.svc=S.svc||{};S.svc.on=Object.assign({groq:true,gemini:true,youtube:true,calendar:true},S.svc.on||{});S.svc.keys=S.svc.keys||{youtube:"",calendar:""};S.svc.custom=S.svc.custom||[];
 const RETIRED=["llama-3.3-70b-versatile"];
 S.bots.forEach(b=>{if(b.provider==="groq"&&RETIRED.includes(b.model))b.model="openai/gpt-oss-120b"});
+S.bots.forEach(b=>{if(b.provider==="gemini"&&/^gemini-(1|2)\./.test(b.model||"")){b.model=/lite/.test(b.model)?"gemini-3.5-flash-lite":"gemini-3.8-flash"}});
 if(S.set.defTab==="new")S.active.thread=null;
 let saveT=0;function save(now){clearTimeout(saveT);const f=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}try{syncSoon()}catch(e){}};now?f():saveT=setTimeout(f,300)}
 const bot=()=>S.bots.find(b=>b.id===S.active.bot)||S.bots[0];

@@ -93,3 +93,7 @@ MIT. See [LICENSE](LICENSE) and [THIRD_PARTY.md](THIRD_PARTY.md).
 - API keys and connector keys are never uploaded. Paste them again after a reinstall.
 - Cloud copy skips images over a few KB and chats over about 900 KB. Last write wins per chat. Deleting a chat on one phone removes it from the cloud copy.
 - The Firebase web config in the source is public by design. Access is limited by Firestore rules so each user can only read and write their own data.
+
+## v6.2
+
+- Gemini models updated: gemini-3.8-flash, gemini-3.5-flash-lite, gemini-4-hydrogen (all free-tier). Saved bots on old gemini-1.x/2.x names are moved over automatically.

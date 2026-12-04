@@ -80,8 +80,7 @@ public class Proactive {
       JSONObject b = new JSONObject();
       b.put("systemInstruction", new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", sys))));
       b.put("contents", new JSONArray().put(new JSONObject().put("role", "user").put("parts", new JSONArray().put(new JSONObject().put("text", user)))));
-      JSONObject gc = new JSONObject().put("maxOutputTokens", 400).put("temperature", 0.9);
-      if (model.contains("flash")) gc.put("thinkingConfig", new JSONObject().put("thinkingBudget", 0));
+      JSONObject gc = new JSONObject().put("maxOutputTokens", 2000).put("temperature", 0.9);
       b.put("generationConfig", gc);
       String res = http("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent",
         new String[][]{{"Content-Type", "application/json"}, {"x-goog-api-key", key}}, b.toString());
