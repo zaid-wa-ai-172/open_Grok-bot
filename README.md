@@ -86,4 +86,10 @@ MIT. See [LICENSE](LICENSE) and [THIRD_PARTY.md](THIRD_PARTY.md).
 - Animated agent avatars: each agent gets its own colour and blob shape with white eyes that blink and follow your finger. They float, squish while the bot is thinking and pop when tapped. Settings has an "Animated avatars" toggle.
 - The 3D look is CSS/SVG shading, not a real 3D engine.
 - Signing key changed in v6. Uninstall v5 first, then install v6.
-- Not included: login or cloud sync. Data stays on the device.
+
+## v6.1
+
+- Account and sync (Settings > Account and sync): email + password sign in (Firebase Auth, free tier) with backup of chats and agents to Firestore (free Spark tier). Restores on a fresh install or new phone after you sign in.
+- API keys and connector keys are never uploaded. Paste them again after a reinstall.
+- Cloud copy skips images over a few KB and chats over about 900 KB. Last write wins per chat. Deleting a chat on one phone removes it from the cloud copy.
+- The Firebase web config in the source is public by design. Access is limited by Firestore rules so each user can only read and write their own data.

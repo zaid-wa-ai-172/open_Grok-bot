@@ -285,14 +285,14 @@ function defaults(){
   return {keys:{groq:"",gemini:""},bots:[b1,b2],threads:{},active:{bot:b1.id,thread:null}};
 }
 let S;try{S=JSON.parse(localStorage.getItem(KEY))||defaults()}catch(e){S=defaults()}
-const VERSION="6.0";
+const VERSION="6.1";
 S.keys=S.keys||{groq:"",gemini:""};S.threads=S.threads||{};
 S.set=Object.assign({theme:"system",font:"default",haptic:true,defTab:"last",markdown:true,awake:true,showModel:true,speak:false,vibDone:true,secure:false,name:""},S.set||{});
 S.svc=S.svc||{};S.svc.on=Object.assign({groq:true,gemini:true,youtube:true,calendar:true},S.svc.on||{});S.svc.keys=S.svc.keys||{youtube:"",calendar:""};S.svc.custom=S.svc.custom||[];
 const RETIRED=["llama-3.3-70b-versatile"];
 S.bots.forEach(b=>{if(b.provider==="groq"&&RETIRED.includes(b.model))b.model="openai/gpt-oss-120b"});
 if(S.set.defTab==="new")S.active.thread=null;
-let saveT=0;function save(now){clearTimeout(saveT);const f=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};now?f():saveT=setTimeout(f,300)}
+let saveT=0;function save(now){clearTimeout(saveT);const f=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}try{syncSoon()}catch(e){}};now?f():saveT=setTimeout(f,300)}
 const bot=()=>S.bots.find(b=>b.id===S.active.bot)||S.bots[0];
 const threadsOf=id=>(S.threads[id]=S.threads[id]||[]);
 function curThread(create){
@@ -591,6 +591,7 @@ function openSettings(){
     const card=document.createElement("div");card.className="acct";card.innerHTML=`<div class="av">${S.set.photo?`<img src="${esc(S.set.photo)}" style="width:40px;height:40px;border-radius:50%;object-fit:cover">`:avatar(bot(),40)}</div><div class="tx"><div class="t">${esc(S.set.name||S.set.nick||"Maus Bot")}</div><div class="s">On this phone \u00b7 v${VERSION}</div></div><span class="badge">v${VERSION}</span>`;pb.appendChild(card);
     pb.appendChild(grp("Account",[
       row({i:"person",t:"Profile",s:S.set.nick||S.set.name||"Name, photo, instructions",on:openProfile}),
+      row({i:"shield",t:"Account and sync",s:S.acct?esc(S.acct.email||"Signed in"):"Sign in to back up chats",on:openAccount}),
       row({i:"grid",t:"Agents",s:activeBots().length+" active",on:openAgents}),
       row({i:"bell",t:"Notifications",on:openNotifs}),
       row({i:"shield",t:"Privacy",on:openPrivacy}),
@@ -614,7 +615,7 @@ function openSettings(){
     const fontRow=row({i:"type",t:"Font style",s:{default:"Default",system:"System",serif:"Serif"}[S.set.font]||"Default",on:openFont});
     const ag=document.createElement("div");ag.innerHTML='<div class="gl">Appearance</div>';const g=document.createElement("div");g.className="grp";g.appendChild(cm);g.appendChild(fontRow);ag.appendChild(g);pb.appendChild(ag);
     pb.appendChild(grp("",[row({i:"info",t:"About",s:"Maus Bot v"+VERSION,on:openAbout})]));
-    pb.appendChild(note(`Maus Bot v${VERSION} \u00b7 keys and chats stay on this phone`));
+    pb.appendChild(note(`Maus Bot v${VERSION} \u00b7 keys stay on this phone, chats can be backed up`));
   });
 }
 function listPage(title,items,cur,set,foot){
@@ -632,7 +633,7 @@ function openPrivacy(){page("Privacy",(pb,el)=>{
   pb.appendChild(grp("Your data",[
     row({i:"trash",t:"Delete all chats",on:()=>{if(!confirm("Delete all chats for every bot?"))return;S.threads={};S.active.thread=null;save(true);renderChat();renderDrawer();toast("Chats deleted")}}),
     row({i:"key",t:"Clear all API keys",on:()=>{if(!confirm("Remove every saved API key from this phone?"))return;S.keys={groq:"",gemini:""};S.svc.keys={youtube:"",calendar:""};S.svc.custom.forEach(c=>c.key="");save(true);syncPro();renderChat();toast("Keys cleared")}})]));
-  pb.appendChild(note("Everything is stored on this phone only. Chat text goes to Groq or Google when you send a message, using your own key. There are no accounts and no analytics."))})}
+  pb.appendChild(note("Chats and agents are stored on this phone, and backed up to your account only if you sign in. API keys stay on this phone. Chat text goes to Groq or Google when you send a message, using your own key. No analytics."))})}
 function shareText(t){try{if(window.Native&&Native.share){Native.share(t);return}}catch(e){}if(navigator.share){navigator.share({text:t}).catch(()=>{});return}copyText(t);toast("Copied")}
 function threadText(th,b){return (th.title||"Chat")+" ("+b.name+")\n\n"+th.messages.map(m=>(m.role==="user"?"You":b.name)+": "+m.content).join("\n\n")}
 function openSharing(){page("Sharing",pb=>{
@@ -1443,6 +1444,78 @@ function avatar(b,size,state){
   const _rh=renderHeader;renderHeader=function(){_rh();if(busy)document.querySelectorAll("#botpill .av3").forEach(e=>e.classList.add("think"))};
 })();
 
+/* ---------- account + cloud sync (Firebase REST, free tier; chats and agents only) ---------- */
+const FB={key:"AIzaSyCmvAd8LdUQBK74voH2KxCAGz5B4gQGhjU",proj:"maus-bot-zaid"};
+const FSB="https://firestore.googleapis.com/v1/projects/"+FB.proj+"/databases/(default)/documents";
+let fbTok=null,fbExp=0,csyncT=0,csyncBusy=false,csyncMsg="",pushedSig={};
+const hash=s=>{let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return String(h)};
+function errMsg(m){m=String(m||"");const k={EMAIL_EXISTS:"That email already has an account. Sign in instead.",EMAIL_NOT_FOUND:"No account with that email.",INVALID_PASSWORD:"Wrong password.",INVALID_LOGIN_CREDENTIALS:"Wrong email or password.",WEAK_PASSWORD:"Password needs 6+ characters.",INVALID_EMAIL:"That email looks wrong.",MISSING_PASSWORD:"Enter a password.",USER_DISABLED:"This account is disabled."};for(const x in k)if(m.indexOf(x)===0)return k[x];if(m.indexOf("TOO_MANY")===0)return"Too many tries. Wait a bit and retry.";return m||"Something went wrong"}
+async function idt(path,body){const r=await fetch("https://identitytoolkit.googleapis.com/v1/"+path+"?key="+FB.key,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(errMsg(j.error&&j.error.message));return j}
+function setAcct(j,email){fbTok=j.idToken;fbExp=Date.now()+(parseInt(j.expiresIn||"3600",10)-60)*1000;const a=S.acct&&S.acct.uid===j.localId?S.acct:{known:[],kb:[]};a.email=email||a.email;a.uid=j.localId;a.refresh=j.refreshToken;S.acct=a;save(true)}
+async function token(){if(!S.acct)throw new Error("Not signed in");if(fbTok&&Date.now()<fbExp)return fbTok;
+  const r=await fetch("https://securetoken.googleapis.com/v1/token?key="+FB.key,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"grant_type=refresh_token&refresh_token="+encodeURIComponent(S.acct.refresh)});const j=await r.json();
+  if(!r.ok){const m=j.error&&j.error.message||"";if(/TOKEN_EXPIRED|USER_NOT_FOUND|USER_DISABLED|INVALID_REFRESH/.test(m)){S.acct=null;save(true);throw new Error("Signed out. Please sign in again.")}throw new Error("Network problem")}
+  fbTok=j.id_token;fbExp=Date.now()+(parseInt(j.expires_in||"3600",10)-60)*1000;S.acct.refresh=j.refresh_token||S.acct.refresh;save(true);return fbTok}
+async function fs(method,path,body){const t=await token();const r=await fetch(FSB+path,{method,headers:{Authorization:"Bearer "+t,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});if(r.status===404&&method==="GET")return null;const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error((j.error&&j.error.message)||("Sync error "+r.status));return j}
+async function fsList(col){const out=[];let pt="";do{const j=await fs("GET","/users/"+S.acct.uid+"/"+col+"?pageSize=200"+(pt?"&pageToken="+encodeURIComponent(pt):""));if(!j)break;(j.documents||[]).forEach(d=>out.push(d));pt=j.nextPageToken||""}while(pt);return out}
+const fsId=d=>d.name.split("/").pop();
+const fsStr=(d,k)=>d&&d.fields&&d.fields[k]&&d.fields[k].stringValue;
+const cloudJson=o=>JSON.stringify(o,(k,v)=>typeof v==="string"&&v.length>4000&&v.slice(0,5)==="data:"?"":v);
+const sigT=t=>t.ts+":"+t.messages.length+":"+(t.title||"").length+":"+((t.messages[t.messages.length-1]||{}).content||"").length;
+async function syncNow(quiet){
+  if(!S.acct||csyncBusy)return;csyncBusy=true;
+  try{
+    const uidv=S.acct.uid,firstOnDevice=!S.acct.lbh&&!S.acct.synced;
+    const known=new Set(S.acct.known||[]);const hadChats=Object.values(S.threads).some(a=>a&&a.length);
+    // pull threads
+    const docs=await fsList("t");const remoteIds=new Set();let changed=false;
+    for(const d of docs){const id=fsId(d);remoteIds.add(id);let o;try{o=JSON.parse(fsStr(d,"j"))}catch(e){continue}if(!o||!o.thread||!o.botId)continue;
+      const arr=(S.threads[o.botId]=S.threads[o.botId]||[]);const i=arr.findIndex(x=>x.id===id);
+      if(i<0){if(known.has(id))continue;arr.push(o.thread);changed=true}
+      else if((o.thread.ts||0)>(arr[i].ts||0)){arr[i]=o.thread;changed=true}
+      else pushedSig[id]=pushedSig[id]||sigT(arr[i])}
+    // pull agents
+    const bd=await fs("GET","/users/"+uidv+"/b/bots");let rb=null;try{rb=bd&&JSON.parse(fsStr(bd,"j"))}catch(e){}
+    if(Array.isArray(rb)&&rb.length){
+      const lh=hash(JSON.stringify(S.bots));
+      if(firstOnDevice&&!hadChats||(S.acct.lbh&&lh===S.acct.lbh)){if(hash(JSON.stringify(rb))!==lh){S.bots=rb;changed=true}}
+      else{const have=new Set(S.bots.map(b=>b.id));const kb=new Set(S.acct.kb||[]);rb.forEach(b=>{if(!have.has(b.id)&&!kb.has(b.id)){S.bots.push(b);changed=true}})}
+      if(!S.bots.find(b=>b.id===S.active.bot)&&S.bots[0]){S.active.bot=S.bots[0].id;S.active.thread=null}
+    }
+    // push threads
+    const localIds=new Set();
+    for(const bid in S.threads)for(const t of (S.threads[bid]||[])){localIds.add(t.id);if(!t.messages||!t.messages.length)continue;const sg=sigT(t);if(pushedSig[t.id]===sg&&remoteIds.has(t.id))continue;
+      const j=cloudJson({botId:bid,thread:t});if(j.length>900000)continue;
+      await fs("PATCH","/users/"+uidv+"/t/"+t.id,{fields:{j:{stringValue:j},ts:{integerValue:String(t.ts||0)}}});pushedSig[t.id]=sg}
+    for(const id of remoteIds)if(known.has(id)&&!localIds.has(id)){await fs("DELETE","/users/"+uidv+"/t/"+id)}
+    // push agents
+    const bj=cloudJson(S.bots);const nh=hash(JSON.stringify(S.bots));
+    if(nh!==S.acct.lbh||!bd){if(bj.length<900000)await fs("PATCH","/users/"+uidv+"/b/bots",{fields:{j:{stringValue:bj}}})}
+    S.acct.lbh=nh;S.acct.kb=S.bots.map(b=>b.id);S.acct.known=[...localIds];S.acct.synced=Date.now();save(true);
+    csyncMsg="Synced "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+    if(changed){try{renderChat();renderDrawer()}catch(e){}}
+    if(!quiet)toast("Synced")
+  }catch(e){csyncMsg="Sync failed: "+e.message;if(!quiet)toast(e.message,true)}
+  finally{csyncBusy=false}
+}
+function syncSoon(){if(!S.acct)return;clearTimeout(csyncT);csyncT=setTimeout(()=>syncNow(true),8000)}
+function openAccount(){page("Account and sync",(pb,el)=>{
+  if(S.acct){
+    pb.appendChild(grp("Signed in",[row({i:"person",t:esc(S.acct.email||"Account"),s:S.acct.synced?"Last sync "+new Date(S.acct.synced).toLocaleString():"Not synced yet"}),
+      row({i:"share",t:"Sync now",s:"Back up and restore chats and agents",on:async()=>{await syncNow(false);el.refresh&&el.refresh()}}),
+      row({i:"trash",t:"Sign out",s:"Chats stay on this phone",on:()=>{if(!confirm("Sign out? Chats on this phone stay, and cloud backup stops."))return;S.acct=null;fbTok=null;pushedSig={};save(true);el.refresh&&el.refresh();toast("Signed out")}})]));
+    pb.appendChild(note("Your chats and agents are backed up to your account. API keys are never uploaded. They stay on this phone, so paste them again after a reinstall."));
+    if(csyncMsg)pb.appendChild(note(esc(csyncMsg)));
+  }else{
+    pb.insertAdjacentHTML("beforeend",`<div class="fld"><label>Email</label><input id="ae" type="email" autocomplete="email" placeholder="you@example.com"></div><div class="fld"><label>Password</label><input id="ap" type="password" autocomplete="current-password" placeholder="6+ characters"></div><div class="btns"><button class="btn" id="a_in">Sign in</button><button class="btn pri" id="a_up">Create account</button></div><div class="fld" style="margin-top:10px"><button class="btn" id="a_rs" style="width:100%">Forgot password</button></div>`);
+    const go=async(mode)=>{const email=pb.querySelector("#ae").value.trim(),pw=pb.querySelector("#ap").value;if(!email||!pw){toast("Enter email and password",true);return}
+      try{const j=await idt(mode==="up"?"accounts:signUp":"accounts:signInWithPassword",{email,password:pw,returnSecureToken:true});setAcct(j,email);toast(mode==="up"?"Account created":"Signed in");await syncNow(true);el.refresh&&el.refresh()}catch(e){toast(e.message,true)}};
+    pb.querySelector("#a_in").onclick=()=>go("in");pb.querySelector("#a_up").onclick=()=>go("up");
+    pb.querySelector("#a_rs").onclick=async()=>{const email=pb.querySelector("#ae").value.trim();if(!email){toast("Enter your email first",true);return}try{await idt("accounts:sendOobCode",{requestType:"PASSWORD_RESET",email});toast("Reset email sent")}catch(e){toast(e.message,true)}};
+    pb.appendChild(note("Sign in to back up chats and agents to a free cloud account so they survive a reinstall or a new phone. API keys are never uploaded."));
+  }
+})}
+if(S.acct)setTimeout(()=>syncNow(true),1500);
 renderChat();renderDrawer();
 if(!S.keys.groq&&!S.keys.gemini)setTimeout(()=>{if(!sw.classList.contains("on")&&!stack.length)openApi()},500);
 setTimeout(()=>window.__resume(),300);
