@@ -259,7 +259,7 @@ public class MainActivity extends Activity {
       return v;
     }
     @JavascriptInterface public void testProactive() {
-      new Thread(() -> Proactive.fire(MainActivity.this)).start();
+      Proactive.forceNext = true; new Thread(() -> Proactive.fire(MainActivity.this)).start();
     }
     @JavascriptInterface public boolean notifAllowed() {
       return ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).areNotificationsEnabled();

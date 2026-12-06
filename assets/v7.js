@@ -502,6 +502,176 @@ window.openScenes=function(){page("On-device render",(pb,el)=>{
   window.v7OpenPicker=openPicker;
 })();
 
+
+/* ---------- agent teams ---------- */
+(function(){
+  S.v7.teams=S.v7.teams||[];
+  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+  const allOff=()=>{const o={};PLUGINS.forEach(p=>o[p.id]=false);return o};
+  const botBy=id=>S.bots.find(b=>b.id===id);
+  const botByName=(n,list)=>{n=String(n||"").trim().toLowerCase();return list.find(m=>m.b.name.toLowerCase()===n)||list.find(m=>m.b.name.toLowerCase().includes(n)||n.includes(m.b.name.toLowerCase()))};
+  let cancelFns=[];let stopped=false;
+  /* one completion from an agent, no tools, no memory */
+  function ask(b,system,user,onDelta){
+    return new Promise((res,rej)=>{
+      const clone=Object.assign({},b,{instructions:(b.instructions||"")+"\n\n"+system,tools:allOff(),mem:[],job:b.job||""});
+      let txt="",tries=0;
+      const go=()=>{
+        if(stopped)return rej(new Error("Stopped"));
+        txt="";
+        const c=startChat(clone,[{role:"user",content:user}],d=>{txt+=d;onDelta&&onDelta(txt)},()=>res(txt.trim()),async err=>{
+          if(/limit reached|rate/i.test(err)&&tries++<2){onDelta&&onDelta(txt+"\n(rate limit, waiting 25 s and retrying)");await sleep(25000);go();return}
+          rej(new Error(err))});
+        cancelFns.push(c);
+      };go();
+    });
+  }
+  function parsePlan(t){const m=/\{[\s\S]*\}/.exec(t);if(!m)return null;try{const j=JSON.parse(m[0]);return Array.isArray(j.assignments)?j.assignments:null}catch(e){return null}}
+  async function runTeam(team,task,ui){
+    stopped=false;cancelFns=[];
+    const mem=team.members.map(m=>({b:botBy(m.botId),role:m.role||""})).filter(m=>m.b);
+    if(!mem.length)throw new Error("This team has no agents");
+    const orch=botBy(team.orch)||mem[0].b;
+    const roster=mem.map(m=>"- "+m.b.name+(m.role?" ("+m.role+")":"")).join("\n");
+    const steps=[{id:"plan",title:"Plan by "+orch.name},...mem.map((m,i)=>({id:"m"+i,title:m.b.name+(m.role?" \u00b7 "+m.role:"")})),{id:"final",title:"Final answer by "+orch.name}];
+    ui.init(steps);
+    // 1. plan
+    ui.set("plan","run","");
+    let plan=null,planTxt="";
+    try{
+      planTxt=await ask(orch,"You lead a team. Split the user's task between the team members so they can work in parallel. Reply with ONLY JSON like {\"assignments\":[{\"member\":\"<exact name>\",\"task\":\"<what they should produce>\"}]}. Give every member one clear assignment that fits their role.",
+        "Task:\n"+task+"\n\nTeam members:\n"+roster,t=>ui.set("plan","run",t));
+      plan=parsePlan(planTxt);
+    }catch(e){if(stopped)throw e;ui.set("plan","err",e.message);throw e}
+    const asg=mem.map(m=>{const a=plan&&plan.find(x=>botByName(x.member,[m])&&true);return{m,task:(a&&a.task)||task}});
+    ui.set("plan","ok",plan?asg.map(a=>a.m.b.name+": "+a.task).join("\n\n"):"Couldn't read a split from the plan, so every member gets the full task.");
+    // 2. members (one after another to stay inside provider rate limits)
+    const outs=[];
+    for(let i=0;i<asg.length;i++){
+      const {m,task:t}=asg[i];ui.set("m"+i,"run","");
+      try{
+        const o=await ask(m.b,"You are "+m.b.name+", a member of a team."+(m.role?" Your role: "+m.role+".":"")+" Do only your assignment, be concrete, no preamble.","Overall task:\n"+task+"\n\nYour assignment:\n"+t,x=>ui.set("m"+i,"run",x));
+        outs.push({name:m.b.name,role:m.role,text:o});ui.set("m"+i,"ok",o);
+      }catch(e){if(stopped)throw e;outs.push({name:m.b.name,role:m.role,text:"(failed: "+e.message+")"});ui.set("m"+i,"err",e.message)}
+    }
+    // 3. merge
+    ui.set("final","run","");
+    const merged=await ask(orch,"You lead a team. Combine your team's work into one final answer for the user. Fix gaps and contradictions, keep it well organised, and do not mention the internal process.",
+      "Original task:\n"+task+"\n\nTeam output:\n"+outs.map(o=>"### "+o.name+(o.role?" ("+o.role+")":"")+"\n"+o.text).join("\n\n"),x=>ui.set("final","run",x));
+    ui.set("final","ok",merged);
+    return merged;
+  }
+  window.v7RunTeam=runTeam;
+  const stopAll=()=>{stopped=true;cancelFns.forEach(f=>{try{f()}catch(e){}});cancelFns=[]};
+  /* credits notice */
+  function costNotice(team){
+    const mem=team.members.map(m=>botBy(m.botId)).filter(Boolean);const orch=botBy(team.orch)||mem[0];
+    const calls=mem.length+2;const prov=[...new Set(mem.concat([orch]).map(b=>b.provider))];
+    const paid=prov.filter(p=>PROVIDERS[p]&&PROVIDERS[p].group==="Paid");
+    let m="This will make about "+calls+" model calls ("+(calls-2)+" members, plus a plan and a final answer), one after another.";
+    if(paid.length)m+="\n\nPaid providers in this team: "+paid.map(p=>PROVIDERS[p].name).join(", ")+". Each call uses credits on your account.";
+    else m+="\n\nAll members are on free-tier providers, which have rate limits. If one is hit, the app waits and retries.";
+    return {text:m+"\n\nRun it?",paid:paid.length>0};
+  }
+  /* pages */
+  window.openTeams=function(){page("Teams",(pb,el)=>{
+    pb.appendChild(note("A team is several agents working on one task together. A lead agent splits the task, each member does its part (members can use different providers and models), then the lead merges everything into one answer. Agents run one after another so free limits are less likely to be hit."));
+    pb.appendChild(grp("",[row({i:"plus",t:"New team",on:()=>openTeamEditor(null)})]));
+    S.v7.teams.forEach(t=>pb.appendChild(grp("",[row({i:"users",t:esc(t.name||"Team"),s:t.members.map(m=>(botBy(m.botId)||{name:"?"}).name).join(", "),on:()=>openTeamRun(t.id),r:CHEV}),row({i:"sliders",t:"Edit "+esc(t.name||"team"),on:()=>openTeamEditor(t.id)})])));
+    if(!S.v7.teams.length)pb.appendChild(note("No teams yet."));
+  })};
+  function openTeamEditor(id){
+    const nb=!id;const src=nb?{id:uid(),name:"",orch:"",members:[]}:S.v7.teams.find(x=>x.id===id);const t=JSON.parse(JSON.stringify(src));
+    page(nb?"New team":"Edit team",(pb,el)=>{
+      const F=(l,html,h)=>{const d=document.createElement("div");d.className="fld pf";d.innerHTML=`<label>${l}</label>${html}${h?`<div class="h">${h}</div>`:""}`;pb.appendChild(d);return d};
+      F("Team name",`<input value="${esc(t.name)}" maxlength="40" placeholder="e.g. Video script team">`).querySelector("input").oninput=e=>t.name=e.target.value;
+      const active=S.bots.filter(b=>!b.archived);
+      const ms=t.members.map((m,i)=>{const b=botBy(m.botId);const d=document.createElement("div");d.className="fld pf";
+        d.innerHTML=`<label>${esc(b?b.name:"Missing agent")}<span class="h">${b?esc(PROVIDERS[b.provider]?PROVIDERS[b.provider].name:b.provider)+" \u00b7 "+esc(b.model):""}</span></label><input value="${esc(m.role||"")}" placeholder="Role, e.g. Researcher, Writer, Critic" maxlength="80"><div class="rowb" style="margin-top:6px"><button class="pill" data-rm="1">Remove</button></div>`;
+        d.querySelector("input").oninput=e=>m.role=e.target.value;d.querySelector("[data-rm]").onclick=()=>{t.members.splice(i,1);if(t.orch===m.botId&&!t.members.some(x=>x.botId===m.botId))t.orch="";el.refresh()};return d});
+      const g=document.createElement("div");g.insertAdjacentHTML("beforeend",`<div class="gl">Members (${t.members.length})</div>`);ms.forEach(d=>g.appendChild(d));pb.appendChild(g);
+      const avail=active.filter(b=>!t.members.some(m=>m.botId===b.id));
+      pb.appendChild(grp("",avail.length?avail.map(b=>row({i:"plus",t:"Add "+esc(b.name),s:esc(b.model||""),on:()=>{t.members.push({botId:b.id,role:""});if(!t.orch)t.orch=b.id;el.refresh()}})):[row({t:"All your agents are in this team",s:"Create more agents under Agents to add them"})]));
+      if(t.members.length){
+        const o=F("Lead agent",`<select>${t.members.map(m=>{const b=botBy(m.botId);return b?`<option value="${b.id}"${t.orch===b.id?" selected":""}>${esc(b.name)}</option>`:""}).join("")}</select>`,"The lead splits the task and writes the final answer. Pick your strongest model.");
+        o.querySelector("select").onchange=e=>t.orch=e.target.value;if(!t.orch)t.orch=t.members[0].botId;
+      }
+      const acts=[row({i:"check",t:nb?"Create team":"Save changes",on:()=>{if(!(t.name||"").trim()){toast("Give the team a name",true);return}if(!t.members.length){toast("Add at least one agent",true);return}t.name=t.name.trim();if(nb)S.v7.teams.push(t);else S.v7.teams=S.v7.teams.map(x=>x.id===t.id?t:x);save(true);popPage();const tp=topPage();tp&&tp.refresh&&tp.refresh();toast("Saved")}})];
+      if(!nb)acts.push(row({i:"trash",t:"Delete team",on:()=>{if(!confirm("Delete this team? Its agents stay."))return;S.v7.teams=S.v7.teams.filter(x=>x.id!==t.id);save(true);popPage();const tp=topPage();tp&&tp.refresh&&tp.refresh()}}));
+      pb.appendChild(grp("",acts));
+    });
+  }
+  function openTeamRun(id){
+    const team=S.v7.teams.find(x=>x.id===id);if(!team)return;let running=false,result="",lastTask="";
+    page(esc(team.name||"Team"),(pb,el)=>{
+      const p=document.createElement("div");p.className="fld pf";p.innerHTML=`<label>Task for the team</label><textarea id="v7tt" placeholder="e.g. Write a 40 second script about my app, with a hook, 5 beats and a call to action" style="min-height:110px">${esc(lastTask)}</textarea>`;pb.appendChild(p);
+      const prog=document.createElement("div");
+      const btn=row({i:"play",t:"Run team",s:team.members.length+" agents",on:async()=>{
+        if(running){stopAll();return}
+        const task=p.querySelector("textarea").value.trim();if(!task){toast("Write a task first",true);return}lastTask=task;
+        const miss=team.members.map(m=>botBy(m.botId)).filter(Boolean).filter(b=>!hasKey(b.provider));if(miss.length){toast("No key for "+PROVIDERS[miss[0].provider].name+" (agent "+miss[0].name+")",true);return}
+        const cn=costNotice(team);if(!confirm(cn.text))return;
+        running=true;btn.querySelector(".t").textContent="Stop";result="";prog.innerHTML="";rb.style.display="none";
+        const cards={};
+        const ui={init(steps){steps.forEach(s=>{const c=document.createElement("div");c.className="svc";c.innerHTML=`<div class="sh"><div class="sn"><div class="t">${esc(s.title)}</div></div><span class="status"><i></i>Waiting</span></div><div class="s v7o" style="white-space:pre-wrap;max-height:180px;overflow:auto;margin-top:6px;font-size:13px"></div>`;prog.appendChild(c);cards[s.id]=c})},
+          set(id,st,txt){const c=cards[id];if(!c)return;const sp=c.querySelector(".status");sp.className="status"+(st==="ok"?" ok":"");sp.lastChild.textContent=st==="run"?"Working":st==="ok"?"Done":"Failed";const o=c.querySelector(".v7o");o.textContent=txt||"";if(st==="run")o.scrollTop=o.scrollHeight}};
+        try{result=await runTeam(team,task,ui);rb.style.display="";toast("Team finished")}catch(e){toast(e.message==="Stopped"?"Stopped":"Team failed: "+String(e.message).slice(0,120),true)}
+        running=false;btn.querySelector(".t").textContent="Run team";
+      }});
+      pb.appendChild(grp("",[btn]));pb.appendChild(prog);
+      const rb=grp("Result",[row({i:"copy",t:"Copy final answer",on:()=>{copyText(result);toast("Copied")}}),row({i:"share",t:"Share",on:()=>shareText(result)}),row({i:"chat",t:"Save as a chat",s:"Opens it in the lead agent's chats",on:()=>{const ob=botBy(team.orch)||botBy(team.members[0].botId);const th={id:uid(),title:lastTask.replace(/\s+/g," ").slice(0,48),ts:Date.now(),messages:[{role:"user",content:lastTask},{role:"assistant",content:result}]};threadsOf(ob.id).unshift(th);S.active={bot:ob.id,thread:th.id};save(true);while(popPage());renderChat();renderDrawer();renderHeader();toast("Saved to chat")}})]);rb.style.display="none";pb.appendChild(rb);
+    });
+  }
+  /* Settings rows are plain DOM in openSettings; wrap it to add a Teams row */
+  const _os=window.openSettings;
+})();
+
+
+/* ---------- tasks + friend check-ins ---------- */
+(function(){
+  IC.users=IC.users||'<circle cx="9" cy="8" r="3"/><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6M16 5.5a3 3 0 0 1 0 5.5M17.5 14.6c1.8.5 3 1.9 3.5 4.4"/>';
+  IC.plus=IC.plus||'<path d="M12 5v14M5 12h14"/>';
+  IC.chat=IC.chat||'<path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4v-4H6.5A2.5 2.5 0 0 1 4 13.5z"/>';
+  IC.task=IC.task||'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>';
+  S.v7.tasks=S.v7.tasks||[];
+  S.pro.friend=S.pro.friend!==undefined?S.pro.friend:false;
+  S.pro.mode=S.pro.mode||"times";S.pro.everyMin=S.pro.everyMin||180;S.pro.quietFrom=S.pro.quietFrom||"23:00";S.pro.quietTo=S.pro.quietTo||"08:00";S.pro.maxPerDay=S.pro.maxPerDay||5;
+  const FRIEND="You are the user's close friend and helper, not a formal assistant. Write in natural Hinglish (Hindi in Roman letters mixed with English), warm, casual, like a friend texting (\"bhai\", \"yaar\" are fine). Start the chat yourself with ONE short message, two sentences at most. Ask about a specific thing they are working on or waiting for, for example whether the video is done or the task is completed. Never sound like a reminder app. No lists, no quotation marks, at most one emoji.";
+  window.v7Persona=()=>S.pro.friend?(S.pro.persona&&S.pro.persona!==PERSONA?S.pro.persona:FRIEND):(S.pro.persona||PERSONA);
+  const open=()=>S.v7.tasks.filter(t=>!t.done);
+  window.v7ProExtra=function(b){
+    let url="";try{if(b.provider!=="groq"&&b.provider!=="gemini")url=v7ChatUrl(b.provider)}catch(e){}
+    const tk=open().slice(0,8).map(t=>"- "+t.title+(t.note?" ("+t.note+")":"")+" [added "+Math.max(0,Math.round((Date.now()-t.ts)/3600e3))+" h ago]").join("\n");
+    return{url,tasks:S.pro.friend?tk:"",mode:S.pro.friend?"interval":"times",everyMin:S.pro.everyMin,quietFrom:S.pro.quietFrom,quietTo:S.pro.quietTo,maxPerDay:S.pro.maxPerDay,lastActive:Date.now()};
+  };
+  const fmt=t=>{const[h,m]=t.split(":").map(Number);return(h%12||12)+":"+String(m).padStart(2,"0")+(h<12?" AM":" PM")};
+  const EVERY=[[60,"Every hour"],[120,"Every 2 hours"],[180,"Every 3 hours"],[240,"Every 4 hours"],[360,"Every 6 hours"]];
+  window.v7ProSection=function(pb,el){
+    pb.appendChild(grp("Friend mode",[row({i:"users",t:"Check in like a friend",s:"Asks about your open tasks every few hours instead of at fixed times",r:tog(S.pro.friend),on:()=>{S.pro.friend=!S.pro.friend;save(true);syncPro(true);el.refresh()}}),
+      row({i:"task",t:"My tasks",s:open().length+" open",on:openTasks,r:CHEV})]));
+    if(!S.pro.friend)return;
+    pb.appendChild(grp("How often",EVERY.map(([m,l])=>row({t:l,r:S.pro.everyMin===m?'<svg class="chk" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg>':"",on:()=>{S.pro.everyMin=m;save(true);syncPro(true);el.refresh()}}))));
+    pb.appendChild(grp("Messages per day (maximum)",[3,5,8,12].map(n=>row({t:n+" a day",r:S.pro.maxPerDay===n?'<svg class="chk" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg>':"",on:()=>{S.pro.maxPerDay=n;save(true);syncPro(true);el.refresh()}}))));
+    const q=document.createElement("div");q.className="fld pf";q.innerHTML=`<label>Quiet hours (no messages)</label><div style="display:flex;gap:8px"><input type="time" id="qf" value="${S.pro.quietFrom}"><input type="time" id="qt" value="${S.pro.quietTo}"></div><div class="h">From ${fmt(S.pro.quietFrom)} to ${fmt(S.pro.quietTo)}. It also stays quiet for 20 minutes after you chat, and never repeats the same question.</div>`;
+    q.querySelector("#qf").onchange=e=>{if(e.target.value){S.pro.quietFrom=e.target.value;save(true);syncPro(true);el.refresh()}};
+    q.querySelector("#qt").onchange=e=>{if(e.target.value){S.pro.quietTo=e.target.value;save(true);syncPro(true);el.refresh()}};
+    pb.appendChild(q);
+  };
+  window.openTasks=function(){page("My tasks",(pb,el)=>{
+    pb.appendChild(note("Things you are working on or waiting for. Your friend bot asks about these. You can also just tell the bot in chat (\"video render ho raha hai\") and it adds them, and marks them done when you say so."));
+    pb.appendChild(grp("",[row({i:"plus",t:"Add a task",on:()=>{const t=prompt("What are you working on or waiting for?");if(t&&t.trim()){S.v7.tasks.unshift({id:uid(),title:t.trim().slice(0,120),note:"",ts:Date.now(),done:false});save(true);syncPro(true);el.refresh()}}})]));
+    const rows=S.v7.tasks.map(t=>row({i:t.done?"check":"task",t:(t.done?"<s>":"")+esc(t.title)+(t.done?"</s>":""),s:t.done?"Done \u00b7 tap to reopen":"Open \u00b7 tap to mark done",on:()=>{t.done=!t.done;save(true);syncPro(true);el.refresh()}}));
+    pb.appendChild(grp("Tasks",rows.length?rows:[row({t:"No tasks yet"})]));
+    if(S.v7.tasks.some(t=>t.done))pb.appendChild(grp("",[row({i:"trash",t:"Clear finished tasks",on:()=>{S.v7.tasks=S.v7.tasks.filter(t=>!t.done);save(true);el.refresh()}})]));
+  })};
+  const find=n=>{n=String(n||"").toLowerCase();return S.v7.tasks.find(t=>!t.done&&(t.title.toLowerCase().includes(n)||n.includes(t.title.toLowerCase())))};
+  PLUGINS.push({id:"tasks",name:"Task tracking",desc:"Lets the bot remember what you are working on and ask about it later.",icon:"task",tools:[
+    {name:"track_task",description:"Remember something the user is working on or waiting for (a video render, a project, an order) so you can ask about it later.",params:{title:{type:"string",description:"Short task title"},note:{type:"string",description:"Optional detail"}},req:["title"],run:async a=>{const t={id:uid(),title:String(a.title).slice(0,120),note:String(a.note||"").slice(0,200),ts:Date.now(),done:false};S.v7.tasks.unshift(t);save(true);syncPro(true);return"Tracking: "+t.title}},
+    {name:"complete_task",description:"Mark a tracked task as done when the user says it is finished.",params:{title:{type:"string",description:"Task title or part of it"}},req:["title"],run:async a=>{const t=find(a.title);if(!t)throw new Error("No open task like that. Open: "+open().map(x=>x.title).join("; "));t.done=true;save(true);syncPro(true);return"Marked done: "+t.title}},
+    {name:"list_tasks",description:"List the user's open tracked tasks.",params:{},req:[],run:async()=>open().map(t=>"- "+t.title).join("\n")||"No open tasks"}]});
+  const _fi=fullInstr;window.fullInstr=fullInstr=function(b){let o=_fi(b);if(toolOn(b,"tasks")){o+="\n\nTask tracking: when the user mentions something they are working on or waiting for (a video, a project, a render, an order), call track_task. When they say it is finished, call complete_task."+(open().length?"\nOpen tasks now:\n"+open().slice(0,8).map(t=>"- "+t.title).join("\n"):"")}return o};
+})();
+
 /* ---------- settings rows + version ---------- */
 window.VERSION_V7=V7;
 })();

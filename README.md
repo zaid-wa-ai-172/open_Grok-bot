@@ -116,3 +116,8 @@ Run from source: `cd desktop && npm install && npm start`.
 ## v7.1
 - Model chip above the chat input: tap to open a model picker (search, provider chips, live models from every provider with a key, refresh, effort).
 - Fix: Groq model list.
+
+## v7.2
+- Teams: several agents (any providers) work on one task. A lead splits it, members run one after another, the lead merges the answer. Cost notice before each run.
+- Friend mode: check-ins about your open tasks every 1-6 hours, quiet hours, daily cap, quiet after you chat. Tasks page plus track_task/complete_task tools.
+- Check-ins now work with any chat provider, not just Groq and Gemini.

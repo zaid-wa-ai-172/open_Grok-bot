@@ -285,7 +285,7 @@ function defaults(){
   return {keys:{groq:"",gemini:""},bots:[b1,b2],threads:{},active:{bot:b1.id,thread:null}};
 }
 let S;try{S=JSON.parse(localStorage.getItem(KEY))||defaults()}catch(e){S=defaults()}
-const VERSION="7.1";
+const VERSION="7.2";
 S.keys=S.keys||{groq:"",gemini:""};S.threads=S.threads||{};
 S.set=Object.assign({theme:"system",font:"default",haptic:true,defTab:"last",markdown:true,awake:true,showModel:true,speak:false,vibDone:true,secure:false,name:""},S.set||{});
 S.svc=S.svc||{};S.svc.on=Object.assign({groq:true,gemini:true,youtube:true,calendar:true},S.svc.on||{});S.svc.keys=S.svc.keys||{youtube:"",calendar:""};S.svc.custom=S.svc.custom||[];
@@ -603,6 +603,7 @@ function openSettings(){
       row({i:"app",t:"Apps and sharing",s:"Share in and out, open apps",on:openAppsPage}),
       row({i:"puzzle",t:"Plugins",s:PLUGINS.filter(p=>plugOn(p.id)).length+" on",on:openPlugins}),
       row({i:"puzzle",t:"Skills",s:"Upload skills like Claude",on:openSkills}),
+      row({i:"users",t:"Teams",s:(S.v7&&S.v7.teams&&S.v7.teams.length?S.v7.teams.length+" team"+(S.v7.teams.length>1?"s":""):"Agents that work together"),on:openTeams}),
       row({i:"play",t:"Video studio",s:"Project zip, on-device render, video APIs",on:openStudio}),
       row({i:"img",t:"Image generation",s:S.img.engine==="gemini"?"Gemini":"Pollinations (free)",on:openImageSettings}),
       row({i:"sliders",t:"Capabilities",on:openCaps}),
@@ -693,7 +694,7 @@ const PERSONA="You are a proactive personal assistant. You call the user \"Boss\
 S.pro=Object.assign({enabled:false,botId:"",times:["11:00","18:30"],persona:PERSONA},S.pro||{});
 function proContext(){const out=[];S.bots.forEach(b=>(S.threads[b.id]||[]).slice(0,4).forEach(t=>t.messages.filter(m=>m.role==="user").slice(-2).forEach(m=>out.push({ts:t.ts,txt:m.content.replace(/\s+/g," ").slice(0,140)}))));return out.sort((a,b)=>b.ts-a.ts).slice(0,6).map(x=>"- "+x.txt).join("\n")}
 let syncT=0;
-function syncPro(now){clearTimeout(syncT);const f=()=>{try{if(!window.Native||!Native.setProactive)return;let b=S.bots.find(x=>x.id===S.pro.botId)||bot();if(b.provider!=="groq"&&b.provider!=="gemini"){const alt=S.bots.find(x=>(x.provider==="groq"||x.provider==="gemini")&&(S.keys[x.provider]||"").trim());if(alt)b=alt}Native.setProactive(JSON.stringify({enabled:!!S.pro.enabled,times:S.pro.times,botId:b.id,botName:b.name,provider:b.provider,model:b.model,instructions:b.instructions||"",persona:S.pro.persona||PERSONA,keys:S.keys,context:proContext()}))}catch(e){}};now?f():syncT=setTimeout(f,1500)}
+function syncPro(now){clearTimeout(syncT);const f=()=>{try{if(!window.Native||!Native.setProactive)return;let b=S.bots.find(x=>x.id===S.pro.botId)||bot();Native.setProactive(JSON.stringify({enabled:!!S.pro.enabled,times:S.pro.times,botId:b.id,botName:b.name,provider:b.provider,model:b.model,instructions:b.instructions||"",persona:v7Persona(),keys:S.keys,context:proContext(),...v7ProExtra(b)}))}catch(e){}};now?f():syncT=setTimeout(f,1500)}
 function openProactive(){page("Proactive assistant",(pb,el)=>{
   const hasN=window.Native&&Native.notifAllowed?Native.notifAllowed():true;
   const g1=[];
@@ -701,6 +702,7 @@ function openProactive(){page("Proactive assistant",(pb,el)=>{
   pb.appendChild(grp("",[r1]));
   if(S.pro.enabled){
     const b=S.bots.find(x=>x.id===S.pro.botId)||bot();
+    if(window.v7ProSection)v7ProSection(pb,el);
     const sel=document.createElement("div");sel.className="fld pf";sel.innerHTML=`<label>Which bot talks to you</label><select>${S.bots.map(x=>`<option value="${x.id}"${x.id===b.id?" selected":""}>${esc(x.name)} \u00b7 ${esc(PROVIDERS[x.provider].name)}</option>`).join("")}</select>`;
     sel.querySelector("select").onchange=e=>{S.pro.botId=e.target.value;save(true);syncPro(true)};pb.appendChild(sel);
     const trows=S.pro.times.map((t,i)=>row({i:"clock",t:fmtTime(t),r:'<span class="xbtn">Remove</span>',on:()=>{if(S.pro.times.length<2){toast("Keep at least one time",true);return}S.pro.times.splice(i,1);save(true);syncPro(true);el.refresh()}}));
