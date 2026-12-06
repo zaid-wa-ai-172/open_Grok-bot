@@ -112,3 +112,7 @@ Run from source: `cd desktop && npm install && npm start`.
 - Key slots for image, video, speech, music, search, OCR, translation and vector database services.
 - Skills: upload a Claude-style skill zip or SKILL.md; agents read them on demand.
 - Video studio: project zip output, on-device typography/shape render (WebM), video generation through fal.ai, Replicate or Google Veo with your own key. Server render is not built yet.
+
+## v7.1
+- Model chip above the chat input: tap to open a model picker (search, provider chips, live models from every provider with a key, refresh, effort).
+- Fix: Groq model list.

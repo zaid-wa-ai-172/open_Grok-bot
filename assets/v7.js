@@ -51,7 +51,7 @@ CHAT.forEach(([id,name,base,keyUrl,ph,eff,group])=>{
   if(id==="groq"||id==="gemini"){Object.assign(PROVIDERS[id],{eff:!!eff,group,ph});return}
   PROVIDERS[id]={name,base,keyUrl,ph,eff:!!eff,group,models:[],fast:"",generic:true};
 });
-PROVIDERS.gemini.eff=true;PROVIDERS.groq.eff=true;
+PROVIDERS.gemini.eff=true;PROVIDERS.groq.eff=true;PROVIDERS.groq.base="https://api.groq.com/openai/v1";
 S.keys=S.keys||{};S.v7=S.v7||{};S.v7.base=S.v7.base||{};S.v7.mc=S.v7.mc||{};
 const chatIds=()=>Object.keys(PROVIDERS);
 const hasKey=id=>{const k=(S.keys[id]||"").trim();return id==="ollama"?!!(S.v7.base.ollama||k):!!k};
@@ -82,7 +82,7 @@ async function fetchModels(id,force){
   if(id==="gemini"){
     if(!key)throw new Error("Add your Gemini key first");
     const j=await getJson("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key="+encodeURIComponent(key));
-    list=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes("generateContent")).map(m=>({id:m.name.replace(/^models\//,""),label:m.displayName||""}));
+    list=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes("generateContent")).map(m=>({id:m.name.replace(/^models\//,""),label:m.displayName||"",ctx:m.inputTokenLimit||0}));
   }else if(id==="anthropic"){
     if(!key)throw new Error("Add your Anthropic key first");
     const j=await getJson("https://api.anthropic.com/v1/models?limit=100",{headers:{"x-api-key":key,"anthropic-version":"2023-06-01"}});
@@ -91,13 +91,14 @@ async function fetchModels(id,force){
     const base=chatBase(id);const h={};if(key)h.Authorization="Bearer "+key;
     const j=await getJson(base+"/models",{headers:h});
     const arr=Array.isArray(j)?j:(j.data||j.models||j.result||[]);
-    list=arr.map(m=>typeof m==="string"?{id:m}:{id:m.id||m.name||m.model,label:m.display_name||""}).filter(m=>m.id);
-    if(id==="openrouter"){list.forEach(m=>{if(/:free$/.test(m.id))m.label=(m.label?m.label+" ":"")+"(free)"})}
+    list=arr.map(m=>typeof m==="string"?{id:m}:{id:m.id||m.name||m.model,label:m.display_name||"",ctx:m.context_length||m.context_window||m.max_model_len||m.max_context_length||0,free:!!(m.pricing&&+m.pricing.prompt===0&&+m.pricing.completion===0)}).filter(m=>m.id);
+    list.forEach(m=>{if(/:free$/.test(m.id))m.free=true});
   }
   list.sort((a,b)=>a.id.localeCompare(b.id));
   S.v7.mc[id]={ts:Date.now(),list};save();return list;
 }
 window.v7FetchModels=fetchModels;
+const ctxFmt=n=>n>=1e6?Math.round(n/1e5)/10+"M":n>=1000?Math.round(n/1000)+"K":""+n;
 function v7ModelField(b,F){
   const md=F("Model",`<select class="v7p"></select><input class="v7m" style="margin-top:8px" value="${esc(b.model||"")}" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Model ID"><div class="mchips" id="a_ch" style="margin-top:8px"></div><div class="rowb" style="margin-top:8px"><button class="pill" id="v7load">Load models</button></div><div class="h" id="v7h"></div>`,"Pick a provider you added a key for, tap Load models, and choose from its live list. You can also type any model ID.");
   const sel=md.querySelector(".v7p"),mi=md.querySelector(".v7m"),ch=md.querySelector("#a_ch"),h=md.querySelector("#v7h");
@@ -443,6 +444,64 @@ window.openScenes=function(){page("On-device render",(pb,el)=>{
   pb.appendChild(grp("",[ar,row({i:"play",t:"Render video",on:async()=>{try{out.textContent="Rendering...";out.textContent=await renderAndDeliver(p.querySelector("textarea").value,audio,x=>out.textContent="Rendering "+Math.round(x*100)+"%")}catch(e){out.textContent="Failed: "+e.message}}})]));
   pb.appendChild(out);
 })};
+
+/* ---------- chat model chip + picker sheet ---------- */
+(function(){
+  const st=document.createElement("style");st.textContent=`
+#v7bar{max-width:44rem;margin:0 auto 6px;display:flex;gap:6px;align-items:center;padding:0 6px}
+#v7bar button{display:inline-flex;align-items:center;gap:6px;background:var(--composer);border-radius:999px;padding:7px 12px;font-size:13px;color:var(--ink);box-shadow:0 0 0 .5px var(--h10);max-width:100%}
+#v7bar .mn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46vw}#v7bar .ef{color:var(--ink2)}
+#v7bar svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.v7sh{display:flex;flex-direction:column;min-height:0}.v7hd{display:flex;align-items:center;gap:12px;padding:14px 18px 6px}.v7hd .tt{flex:1}.v7hd .t1{font-size:17px;font-weight:650}.v7hd .t2{font-size:12.5px;color:var(--ink2)}
+.v7hd .rf{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:var(--accent-text,#009957)}.v7hd .rf svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.v7sr{margin:6px 18px;background:var(--inset);border-radius:12px;padding:11px 14px;font-size:15px;box-shadow:0 0 0 .5px var(--h10);width:calc(100% - 36px)}
+.v7pc{display:flex;gap:6px;overflow-x:auto;padding:4px 18px;flex:none}.v7pc .chip{white-space:nowrap;flex:none}.v7pc .chip i{opacity:.6;font-style:normal;margin-left:4px}
+.v7ef{display:flex;gap:6px;align-items:center;padding:4px 18px;flex:none;font-size:13px;color:var(--ink2)}.v7ef .chip{padding:6px 11px;font-size:12.5px}
+.v7ls{overflow-y:auto;padding:6px 18px 18px;overscroll-behavior:contain;flex:1;min-height:120px}
+.v7gl{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);margin:12px 2px 6px}
+.v7it{display:flex;align-items:center;width:100%;text-align:left;background:var(--h06);border-radius:12px;padding:11px 14px;margin-bottom:8px;gap:10px;box-shadow:0 0 0 .5px var(--h10)}
+.v7it.on{box-shadow:0 0 0 1.5px var(--accent,#009957)}.v7it .tx{flex:1;min-width:0}.v7it .a{font-size:15px;overflow:hidden;text-overflow:ellipsis}.v7it .b{font-size:12.5px;color:var(--ink2)}.v7it .ck{width:20px;height:20px;stroke:var(--accent,#009957);fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.v7em{padding:24px 6px;text-align:center;color:var(--ink2);font-size:14px}`;document.head.appendChild(st);
+  const bar=document.createElement("div");bar.id="v7bar";const dock=document.querySelector("#dock");dock.insertBefore(bar,document.querySelector("#cmp"));
+  const cur=()=>bot();
+  function chipText(){const b=cur();const P=PROVIDERS[b.provider]||{name:b.provider};const e=v7Effort(b);return{m:b.model||"Pick a model",e:e?" \u00b7 "+e:""}}
+  window.v7UpdateChip=function(){const t=chipText();bar.innerHTML=`<button type="button" id="v7chip"><span class="mn">${esc(t.m)}</span><span class="ef">${esc(t.e)}</span>${SVG.chev}</button>`;bar.firstChild.onclick=openPicker};
+  const _rh=renderHeader;renderHeader=window.renderHeader=function(){_rh();try{v7UpdateChip()}catch(e){}};
+  v7UpdateChip();
+  function openPicker(){
+    const b=S.bots.find(x=>x.id===bot().id)||bot();let q="",pf="all";
+    const keyed=()=>chatIds().filter(hasKey);
+    openSheet(`<div class="v7sh"><div class="v7hd"><div class="tt"><div class="t1">Select model</div><div class="t2" id="v7sub"></div></div><button class="rf" id="v7rf" aria-label="Refresh"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 4v5h-5"/></svg></button></div><input class="v7sr" id="v7q" placeholder="Search models or providers" autocapitalize="off" spellcheck="false"><div class="v7pc" id="v7pc"></div><div class="v7ef" id="v7ef"></div><div class="v7ls" id="v7ls"></div></div>`);
+    sheet.style.maxHeight="88%";
+    const all=()=>{const out=[];keyed().forEach(id=>{const c=S.v7.mc[id];(c&&c.list||[]).forEach(m=>out.push({...m,p:id}))});return out};
+    const draw=()=>{
+      const items=all(),ks=keyed();
+      $("#v7sub").textContent=ks.length?(items.length+" models from "+ks.length+" provider"+(ks.length>1?"s":"")):"No provider keys yet";
+      $("#v7pc").innerHTML=`<button class="chip${pf==="all"?" on":""}" data-p="all">All<i>${items.length}</i></button>`+ks.map(id=>`<button class="chip${pf===id?" on":""}" data-p="${id}">${esc(PROVIDERS[id].name)}<i>${items.filter(m=>m.p===id).length}</i></button>`).join("");
+      const P=PROVIDERS[b.provider];const showEf=P&&P.eff;const ef=$("#v7ef");ef.style.display=showEf?"flex":"none";
+      ef.innerHTML=showEf?`<span>Effort</span>`+EFFORTS.map(([k,l])=>`<button class="chip${(b.effort||"")===k?" on":""}" data-e="${k}">${l}</button>`).join(""):"";
+      const f=q.toLowerCase();let list=items.filter(m=>(pf==="all"||m.p===pf)&&(!f||m.id.toLowerCase().includes(f)||(m.label||"").toLowerCase().includes(f)||PROVIDERS[m.p].name.toLowerCase().includes(f)));
+      let html="";if(!ks.length)html=`<div class="v7em">Add a provider key under Settings > API first.</div>`;
+      else if(!list.length)html=`<div class="v7em">${loading?"Loading models...":"No models match."}</div>`;
+      else{let last="";list.slice(0,200).forEach((m,i)=>{if(m.p!==last){last=m.p;html+=`<div class="v7gl">${esc(PROVIDERS[m.p].name)}</div>`}
+        const on=b.provider===m.p&&b.model===m.id;
+        html+=`<button class="v7it${on?" on":""}" data-i="${m.p}\u0001${esc(m.id)}"><div class="tx"><div class="a">${esc(m.label||m.id)}</div><div class="b">${esc(PROVIDERS[m.p].name)}${m.ctx?" \u00b7 "+ctxFmt(m.ctx)+" context":""}${m.free?" \u00b7 free":""}${m.label?" \u00b7 "+esc(m.id):""}</div></div>${on?'<svg class="ck" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg>':""}</button>`});
+        if(list.length>200)html+=`<div class="v7em">${list.length-200} more. Search to narrow.</div>`}
+      $("#v7ls").innerHTML=html;
+    };
+    let loading=false;
+    const load=async force=>{loading=true;draw();await Promise.all(keyed().map(id=>fetchModels(id,force).then(draw,e=>{S.v7.mc[id]=S.v7.mc[id]||{ts:0,list:[]};toast(PROVIDERS[id].name+": "+String(e.message).slice(0,70),true)})));loading=false;draw()};
+    $("#v7q").oninput=e=>{q=e.target.value;draw()};
+    $("#v7pc").onclick=e=>{const c=e.target.closest("[data-p]");if(c){pf=c.dataset.p;draw()}};
+    $("#v7ef").onclick=e=>{const c=e.target.closest("[data-e]");if(c){b.effort=c.dataset.e;save(true);v7UpdateChip();draw()}};
+    $("#v7rf").onclick=()=>load(true);
+    $("#v7ls").onclick=e=>{const c=e.target.closest("[data-i]");if(!c)return;const [p,id]=c.dataset.i.split("\u0001");b.provider=p;b.model=id;if(!PROVIDERS[p].eff)b.effort="";save(true);try{syncPro(true)}catch(x){}renderHeader();closeSheet();sheet.style.maxHeight="";toast("Using "+id)};
+    $("#sveil").addEventListener("click",()=>{sheet.style.maxHeight=""},{once:true});
+    draw();load(false);
+  }
+  window.v7OpenPicker=openPicker;
+})();
+
 /* ---------- settings rows + version ---------- */
 window.VERSION_V7=V7;
 })();
