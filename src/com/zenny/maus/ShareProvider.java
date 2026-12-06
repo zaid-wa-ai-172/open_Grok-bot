@@ -26,7 +26,7 @@ public class ShareProvider extends ContentProvider {
   }
   @Override public String getType(Uri u) {
     String n = String.valueOf(u.getLastPathSegment()).toLowerCase();
-    return n.endsWith(".png") ? "image/png" : n.endsWith(".webp") ? "image/webp" : "image/jpeg";
+    return n.endsWith(".png") ? "image/png" : n.endsWith(".webp") ? "image/webp" : n.endsWith(".zip") ? "application/zip" : n.endsWith(".webm") ? "video/webm" : n.endsWith(".mp4") ? "video/mp4" : n.endsWith(".json") ? "application/json" : n.endsWith(".txt") ? "text/plain" : "image/jpeg";
   }
   @Override public Cursor query(Uri u, String[] p, String s, String[] a, String o) {
     try {

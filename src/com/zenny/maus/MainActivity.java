@@ -421,6 +421,44 @@ public class MainActivity extends Activity {
         startActivity(android.content.Intent.createChooser(i, "Share"));
       });
     }
+    private File outFile(String name) { File dir = new File(getFilesDir(), "img"); dir.mkdirs(); return new File(dir, name.replaceAll("[^A-Za-z0-9._-]", "_")); }
+    @JavascriptInterface public boolean writeChunk(String name, String b64, boolean append) {
+      try { FileOutputStream os = new FileOutputStream(outFile(name), append); os.write(android.util.Base64.decode(b64, 0)); os.close(); return true; } catch (Exception e) { return false; }
+    }
+    @JavascriptInterface public boolean shareFile(String name, final String mime, final String cap) {
+      try {
+        File f = outFile(name); if (!f.isFile()) return false;
+        final Uri u = Uri.parse("content://com.zenny.maus.share/img/" + Uri.encode(f.getName()));
+        runOnUiThread(() -> {
+          android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_SEND);
+          i.setType(mime); i.putExtra(android.content.Intent.EXTRA_STREAM, u);
+          if (cap != null && cap.length() > 0) i.putExtra(android.content.Intent.EXTRA_TEXT, cap);
+          i.setClipData(android.content.ClipData.newRawUri("file", u));
+          i.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+          startActivity(android.content.Intent.createChooser(i, "Share"));
+        });
+        return true;
+      } catch (Exception e) { return false; }
+    }
+    @JavascriptInterface public boolean saveFile(String name, String mime) {
+      try {
+        File f = outFile(name); if (!f.isFile()) return false;
+        FileInputStream in = new FileInputStream(f); OutputStream os;
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+          android.content.ContentValues v = new android.content.ContentValues();
+          v.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, f.getName());
+          v.put(android.provider.MediaStore.Downloads.MIME_TYPE, mime);
+          v.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, "Download");
+          Uri u = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+          if (u == null) { in.close(); return false; }
+          os = getContentResolver().openOutputStream(u);
+        } else {
+          File d = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS); d.mkdirs();
+          os = new FileOutputStream(new File(d, f.getName()));
+        }
+        byte[] b = new byte[16384]; int n; while ((n = in.read(b)) > 0) os.write(b, 0, n); in.close(); os.close(); return true;
+      } catch (Exception e) { return false; }
+    }
     @JavascriptInterface public String takeShared() { String s = sharedJson; sharedJson = null; return s == null ? "" : s; }
     @JavascriptInterface public boolean shareImage(final String src, final String cap) {
       try {

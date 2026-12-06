@@ -1,0 +1,448 @@
+"use strict";
+/* Maus Bot v7: more providers, model picker, effort, skills, video studio. Loaded after the main script. */
+(function(){
+const V7="7.0";
+/* ---------- provider registry ---------- */
+const CHAT=[
+ // id,name,base,keyUrl,ph,eff,group
+ ["gemini","Gemini",null,"https://aistudio.google.com/apikey","AIza...",1,"Free tier"],
+ ["groq","Groq","https://api.groq.com/openai/v1","https://console.groq.com/keys","gsk_...",1,"Free tier"],
+ ["openrouter","OpenRouter","https://openrouter.ai/api/v1","https://openrouter.ai/keys","sk-or-...",1,"Free tier"],
+ ["nvidia","NVIDIA NIM","https://integrate.api.nvidia.com/v1","https://build.nvidia.com/settings/api-keys","nvapi-...",0,"Free tier"],
+ ["cloudflare","Cloudflare Workers AI","https://api.cloudflare.com/client/v4/accounts/{acct}/ai/v1","https://dash.cloudflare.com/profile/api-tokens","API token",0,"Free tier"],
+ ["cerebras","Cerebras","https://api.cerebras.ai/v1","https://cloud.cerebras.ai/","csk-...",1,"Free tier"],
+ ["cohere","Cohere","https://api.cohere.ai/compatibility/v1","https://dashboard.cohere.com/api-keys","API key",0,"Free tier"],
+ ["sambanova","SambaNova","https://api.sambanova.ai/v1","https://cloud.sambanova.ai/apis","API key",0,"Free tier"],
+ ["huggingface","Hugging Face","https://router.huggingface.co/v1","https://huggingface.co/settings/tokens","hf_...",0,"Free tier"],
+ ["ollama","Ollama (your own server)","{url}/v1","https://ollama.com/","(optional)",0,"Free tier"],
+ ["mistral","Mistral","https://api.mistral.ai/v1","https://console.mistral.ai/api-keys","API key",0,"Free tier"],
+ ["vercel","Vercel AI Gateway","https://ai-gateway.vercel.sh/v1","https://vercel.com/dashboard","vck_...",0,"Free tier"],
+ ["openai","OpenAI","https://api.openai.com/v1","https://platform.openai.com/api-keys","sk-...",1,"Paid"],
+ ["anthropic","Anthropic Claude","https://api.anthropic.com/v1","https://console.anthropic.com/settings/keys","sk-ant-...",0,"Paid"],
+ ["xai","xAI Grok","https://api.x.ai/v1","https://console.x.ai/","xai-...",1,"Paid"],
+ ["deepseek","DeepSeek","https://api.deepseek.com/v1","https://platform.deepseek.com/api_keys","sk-...",0,"Paid"],
+ ["together","Together AI","https://api.together.xyz/v1","https://api.together.ai/settings/api-keys","API key",1,"Paid"],
+ ["fireworks","Fireworks AI","https://api.fireworks.ai/inference/v1","https://fireworks.ai/account/api-keys","fw_...",1,"Paid"],
+ ["deepinfra","DeepInfra","https://api.deepinfra.com/v1/openai","https://deepinfra.com/dash/api_keys","API key",1,"Paid"],
+ ["ai21","AI21 Labs","https://api.ai21.com/studio/v1","https://studio.ai21.com/account/api-key","API key",0,"Paid"],
+ ["moonshot","Moonshot Kimi","https://api.moonshot.ai/v1","https://platform.moonshot.ai/console/api-keys","sk-...",0,"Paid"],
+ ["zai","Z.ai GLM","https://api.z.ai/api/paas/v4","https://z.ai/manage-apikey/apikey-list","API key",0,"Paid"],
+ ["minimax","MiniMax","https://api.minimax.io/v1","https://platform.minimax.io/","API key",0,"Paid"],
+ ["qwen","Alibaba Qwen","https://dashscope-intl.aliyuncs.com/compatible-mode/v1","https://modelstudio.console.alibabacloud.com/","sk-...",0,"Paid"],
+ ["baseten","Baseten","https://inference.baseten.co/v1","https://app.baseten.co/settings/api_keys","API key",0,"Paid"],
+ ["novita","Novita AI","https://api.novita.ai/openai","https://novita.ai/settings/key-management","API key",0,"Paid"],
+ ["siliconflow","SiliconFlow","https://api.siliconflow.com/v1","https://cloud.siliconflow.com/account/ak","sk-...",0,"Paid"]
+];
+const LATER=["Amazon Bedrock","Azure AI Foundry","Google Vertex AI","Databricks Model Serving","IBM watsonx"];
+/* key-only services by category: id,name,url,ph */
+const OTHER=[
+ ["Image generation",[["openai_img","OpenAI Images (uses your OpenAI key)"],["imagen","Google Imagen (uses your Gemini key)"],["flux","FLUX (Black Forest Labs)","https://dashboard.bfl.ai/","API key"],["stability","Stability AI","https://platform.stability.ai/account/keys","sk-..."],["ideogram","Ideogram","https://ideogram.ai/manage-api","API key"],["recraft","Recraft","https://www.recraft.ai/profile/api","API key"],["leonardo","Leonardo AI","https://app.leonardo.ai/api-access","API key"],["fal","fal.ai (images and video)","https://fal.ai/dashboard/keys","key id:secret"],["runware","Runware","https://my.runware.ai/keys","API key"],["segmind","Segmind","https://cloud.segmind.com/console/api-keys","SG_..."]]],
+ ["Video generation",[["veo","Google Veo (uses your Gemini key)"],["runway","Runway","https://dev.runwayml.com/","key_..."],["kling","Kling","https://app.klingai.com/global/dev","access key"],["luma","Luma","https://lumalabs.ai/api/keys","luma-..."],["minimaxvideo","MiniMax Video (uses your MiniMax key)"],["pika","Pika","https://pika.art/","API key"],["pixverse","PixVerse","https://platform.pixverse.ai/","API key"],["vidu","Vidu","https://platform.vidu.com/","API key"],["replicate","Replicate (video and more)","https://replicate.com/account/api-tokens","r8_..."],["ltx","LTX Video","https://console.ltx.video/","API key"],["heygen","HeyGen","https://app.heygen.com/settings?nav=API","API key"]]],
+ ["Text to speech",[["elevenlabs","ElevenLabs","https://elevenlabs.io/app/settings/api-keys","sk_..."],["openai_tts","OpenAI TTS (uses your OpenAI key)"],["gcloud_tts","Google Cloud TTS","https://console.cloud.google.com/apis/credentials","AIza..."],["azure_speech","Azure Speech","https://portal.azure.com/","key"],["cartesia","Cartesia","https://play.cartesia.ai/keys","sk_car_..."],["playht","PlayHT","https://play.ht/studio/api-access","key"],["murf","Murf AI","https://murf.ai/api/dashboard","key"],["resemble","Resemble AI","https://app.resemble.ai/account/api","key"],["polly","Amazon Polly","https://console.aws.amazon.com/iam/","access key"],["fish","Fish Audio","https://fish.audio/go-api/api-keys","key"],["deepgram_tts","Deepgram TTS (uses your Deepgram key)"]]],
+ ["Speech to text",[["whisper","OpenAI Whisper (uses your OpenAI key)"],["deepgram","Deepgram","https://console.deepgram.com/","key"],["assemblyai","AssemblyAI","https://www.assemblyai.com/dashboard/api-keys","key"],["gspeech","Google Speech","https://console.cloud.google.com/apis/credentials","AIza..."],["scribe","ElevenLabs Scribe (uses your ElevenLabs key)"],["speechmatics","Speechmatics","https://portal.speechmatics.com/","key"],["azure_stt","Azure Speech-to-Text","https://portal.azure.com/","key"]]],
+ ["Music generation",[["elmusic","ElevenLabs Music (uses your ElevenLabs key)"],["mubert","Mubert","https://landing.mubert.com/","key"],["beatoven","Beatoven AI","https://www.beatoven.ai/api","key"],["stabaudio","Stability AI Audio (uses your Stability key)"],["loudly","Loudly","https://www.loudly.com/","key"]]],
+ ["Search and web",[["tavily","Tavily","https://app.tavily.com/home","tvly-..."],["exa","Exa","https://dashboard.exa.ai/api-keys","key"],["brave","Brave Search","https://api-dashboard.search.brave.com/","BSA..."],["serpapi","SerpAPI","https://serpapi.com/manage-api-key","key"],["firecrawl","Firecrawl","https://www.firecrawl.dev/app/api-keys","fc-..."],["jina","Jina AI","https://jina.ai/api-dashboard/","jina_..."],["perplexity","Perplexity","https://www.perplexity.ai/settings/api","pplx-..."]]],
+ ["OCR and documents",[["gdocai","Google Document AI","https://console.cloud.google.com/","key"],["mistralocr","Mistral OCR (uses your Mistral key)"],["azuredoc","Azure Document Intelligence","https://portal.azure.com/","key"],["textract","Amazon Textract","https://console.aws.amazon.com/iam/","access key"],["mindee","Mindee","https://platform.mindee.com/","key"],["veryfi","Veryfi","https://hub.veryfi.com/","key"],["nanonets","Nanonets","https://app.nanonets.com/","key"]]],
+ ["Translation",[["gtranslate","Google Translate","https://console.cloud.google.com/apis/credentials","AIza..."],["deepl","DeepL","https://www.deepl.com/your-account/keys","key:fx"],["mstranslate","Microsoft Translator","https://portal.azure.com/","key"],["awstranslate","Amazon Translate","https://console.aws.amazon.com/iam/","access key"]]],
+ ["Vector databases and storage",[["pinecone","Pinecone","https://app.pinecone.io/","pcsk_..."],["supabase","Supabase","https://supabase.com/dashboard/account/tokens","key"],["qdrant","Qdrant","https://cloud.qdrant.io/","key"],["weaviate","Weaviate","https://console.weaviate.cloud/","key"],["chroma","Chroma","https://www.trychroma.com/","key"],["milvus","Milvus / Zilliz","https://cloud.zilliz.com/","key"],["mongodb","MongoDB Atlas","https://cloud.mongodb.com/","key"]]],
+ ["Automation endpoints",[["n8n","n8n webhook URL","https://n8n.io/","https://..."],["dify","Dify","https://cloud.dify.ai/","app-..."],["flowise","Flowise","https://flowiseai.com/","key"]]]
+];
+CHAT.forEach(([id,name,base,keyUrl,ph,eff,group])=>{
+  if(id==="groq"||id==="gemini"){Object.assign(PROVIDERS[id],{eff:!!eff,group,ph});return}
+  PROVIDERS[id]={name,base,keyUrl,ph,eff:!!eff,group,models:[],fast:"",generic:true};
+});
+PROVIDERS.gemini.eff=true;PROVIDERS.groq.eff=true;
+S.keys=S.keys||{};S.v7=S.v7||{};S.v7.base=S.v7.base||{};S.v7.mc=S.v7.mc||{};
+const chatIds=()=>Object.keys(PROVIDERS);
+const hasKey=id=>{const k=(S.keys[id]||"").trim();return id==="ollama"?!!(S.v7.base.ollama||k):!!k};
+/* resolve chat URL for OpenAI-compatible providers */
+function chatBase(id){
+  const P=PROVIDERS[id];let b=(S.v7.base[id]||P.base||"").trim();
+  if(id==="cloudflare"&&!S.v7.base[id]){const a=(S.keys.cloudflare_acct||"").trim();if(!a)throw new Error("Add your Cloudflare Account ID under API");b=b.replace("{acct}",encodeURIComponent(a))}
+  if(id==="ollama"){const u=(S.v7.base.ollama||"").trim();if(!u)throw new Error("Add your Ollama server address under API");b=u.replace(/\/+$/,"").replace(/\/v1$/,"")+"/v1"}
+  return b.replace(/\/+$/,"");
+}
+window.v7ChatUrl=id=>chatBase(id)+"/chat/completions";
+/* ---------- effort ---------- */
+const EFFORTS=[["","Auto"],["low","Low"],["medium","Medium"],["high","High"]];
+window.v7Effort=function(b){return PROVIDERS[b.provider]&&PROVIDERS[b.provider].eff?(b.effort||""):""};
+window.v7GeminiThinking=function(model,eff){
+  if(!eff)return null;
+  if(/gemini-3/.test(model))return{thinkingLevel:eff};
+  const bud={low:1024,medium:8192,high:24576}[eff];return bud?{thinkingBudget:bud}:null;
+};
+window.v7EffortBody=function(b,body){
+  const e=v7Effort(b);if(!e)return;
+  if(b.provider==="openrouter")body.reasoning={effort:e};else body.reasoning_effort=e;
+};
+/* ---------- model lists ---------- */
+async function fetchModels(id,force){
+  const c=S.v7.mc[id];if(!force&&c&&Date.now()-c.ts<6*3600e3&&c.list.length)return c.list;
+  const key=(S.keys[id]||"").trim();let list=[];
+  if(id==="gemini"){
+    if(!key)throw new Error("Add your Gemini key first");
+    const j=await getJson("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key="+encodeURIComponent(key));
+    list=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes("generateContent")).map(m=>({id:m.name.replace(/^models\//,""),label:m.displayName||""}));
+  }else if(id==="anthropic"){
+    if(!key)throw new Error("Add your Anthropic key first");
+    const j=await getJson("https://api.anthropic.com/v1/models?limit=100",{headers:{"x-api-key":key,"anthropic-version":"2023-06-01"}});
+    list=(j.data||[]).map(m=>({id:m.id,label:m.display_name||""}));
+  }else{
+    const base=chatBase(id);const h={};if(key)h.Authorization="Bearer "+key;
+    const j=await getJson(base+"/models",{headers:h});
+    const arr=Array.isArray(j)?j:(j.data||j.models||j.result||[]);
+    list=arr.map(m=>typeof m==="string"?{id:m}:{id:m.id||m.name||m.model,label:m.display_name||""}).filter(m=>m.id);
+    if(id==="openrouter"){list.forEach(m=>{if(/:free$/.test(m.id))m.label=(m.label?m.label+" ":"")+"(free)"})}
+  }
+  list.sort((a,b)=>a.id.localeCompare(b.id));
+  S.v7.mc[id]={ts:Date.now(),list};save();return list;
+}
+window.v7FetchModels=fetchModels;
+function v7ModelField(b,F){
+  const md=F("Model",`<select class="v7p"></select><input class="v7m" style="margin-top:8px" value="${esc(b.model||"")}" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Model ID"><div class="mchips" id="a_ch" style="margin-top:8px"></div><div class="rowb" style="margin-top:8px"><button class="pill" id="v7load">Load models</button></div><div class="h" id="v7h"></div>`,"Pick a provider you added a key for, tap Load models, and choose from its live list. You can also type any model ID.");
+  const sel=md.querySelector(".v7p"),mi=md.querySelector(".v7m"),ch=md.querySelector("#a_ch"),h=md.querySelector("#v7h");
+  const ids=chatIds().sort((a,b)=>(hasKey(b)-hasKey(a)));
+  sel.innerHTML=ids.map(id=>`<option value="${id}">${esc(PROVIDERS[id].name)}${hasKey(id)?"":" (no key)"}</option>`).join("");
+  if(!PROVIDERS[b.provider])b.provider="groq";sel.value=b.provider;
+  let q="";
+  const draw=()=>{
+    const c=S.v7.mc[b.provider];const seed=(PROVIDERS[b.provider].models||[]).map(m=>({id:m}));
+    let list=(c&&c.list.length?c.list:seed);
+    const f=mi.value.trim().toLowerCase();if(c&&c.list.length&&f&&f!==(b.model||"").toLowerCase())list=list.filter(m=>m.id.toLowerCase().includes(f)||(m.label||"").toLowerCase().includes(f));
+    const shown=list.slice(0,60);
+    ch.innerHTML=shown.map(m=>`<button class="chip${m.id===b.model?" on":""}" data-m="${esc(m.id)}">${esc(m.id)}${m.label?" \u00b7 "+esc(m.label):""}</button>`).join("")+(list.length>60?`<span class="h">+${list.length-60} more. Type to filter.</span>`:"");
+    h.textContent=hasKey(b.provider)?(c&&c.list.length?c.list.length+" models from "+PROVIDERS[b.provider].name:"Tap Load models to see the live list"):"Add this provider's key under API first";
+  };
+  ch.onclick=e=>{const c=e.target.closest("[data-m]");if(c){mi.value=b.model=c.dataset.m;draw();b._eff&&b._eff()}};
+  mi.oninput=e=>{b.model=e.target.value.trim();draw()};
+  sel.onchange=()=>{b.provider=sel.value;b.model=(PROVIDERS[b.provider].models||[])[0]||"";mi.value=b.model;if(!PROVIDERS[b.provider].eff)b.effort="";draw();b._eff&&b._eff();if(hasKey(b.provider)&&!(S.v7.mc[b.provider]&&S.v7.mc[b.provider].list.length))load()};
+  const load=async()=>{h.textContent="Loading...";try{const l=await fetchModels(b.provider,true);draw()}catch(e){h.textContent="Couldn't load the list: "+String(e.message).slice(0,160)+". You can still type a model ID."}};
+  md.querySelector("#v7load").onclick=load;draw();
+  /* effort */
+  const ef=F("Effort",`<div class="mchips" id="v7e"></div>`,"How hard the model thinks. Only used by models that support it. Auto lets the provider decide.");
+  const edraw=()=>{const on=PROVIDERS[b.provider].eff;ef.style.display=on?"":"none";ef.querySelector("#v7e").innerHTML=EFFORTS.map(([k,l])=>`<button class="chip${(b.effort||"")===k?" on":""}" data-e="${k}">${l}</button>`).join("")};
+  ef.querySelector("#v7e").onclick=e=>{const c=e.target.closest("[data-e]");if(!c)return;b.effort=c.dataset.e;edraw()};
+  b._eff=edraw;edraw();
+  if(hasKey(b.provider)&&!(S.v7.mc[b.provider]&&S.v7.mc[b.provider].list.length))load();
+}
+window.v7ModelField=v7ModelField;
+
+/* ---------- API page ---------- */
+window.openApi=function(){page("API",(pb,el)=>{
+  pb.appendChild(note("Add keys for the services you use. Keys stay on this phone and go only to that service. Chat providers can be picked per agent. The others are saved for plugins and the Video studio. Tap a provider to expand it."));
+  const inp=document.createElement("div");inp.className="fld pf";inp.innerHTML=`<input id="v7q" placeholder="Search providers" autocapitalize="off" spellcheck="false" value="${esc(S._v7q||"")}">`;pb.appendChild(inp);
+  const box=document.createElement("div");pb.appendChild(box);
+  const card=(id,name,desc,url,ph,kind,extra)=>{
+    const key=kind==="chat"?(S.keys[id]||""):(S.svc.keys[id]||"");
+    const c=document.createElement("div");c.className="svc";
+    c.innerHTML=`<div class="sh"><div class="sn"><div class="t">${esc(name)}</div><div class="s">${esc(desc)}</div></div><span class="status ${key?"ok":""}"><i></i>${key?"Key saved":"No key"}</span></div>
+    <div class="kw"><input type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(ph||"")}" value="${esc(key)}"><button class="shw">Show</button></div>${extra||""}
+    <div class="sf">${url?`<a href="${url}">Get a key</a>`:""}</div>`;
+    const i=c.querySelector("input");
+    i.oninput=()=>{const v=i.value.trim();if(kind==="chat")S.keys[id]=v;else S.svc.keys[id]=v;save();syncPro();renderHeader();const st=c.querySelector(".status");st.className="status "+(v?"ok":"");st.lastChild.textContent=v?"Key saved":"No key"};
+    c.querySelector(".shw").onclick=e=>{const sh=i.type==="password";i.type=sh?"text":"password";e.target.textContent=sh?"Hide":"Show"};
+    const bs=c.querySelector(".v7b");if(bs)bs.oninput=()=>{S.v7.base[id]=bs.value.trim();save()};
+    const ac=c.querySelector(".v7a");if(ac)ac.oninput=()=>{S.keys.cloudflare_acct=ac.value.trim();save()};
+    return c;
+  };
+  const draw=()=>{
+    box.innerHTML="";const q=(S._v7q||"").toLowerCase();
+    const hit=s=>!q||s.toLowerCase().includes(q);
+    ["Free tier","Paid"].forEach(g=>{
+      const ids=chatIds().filter(id=>PROVIDERS[id].group===g&&hit(PROVIDERS[id].name));if(!ids.length)return;
+      box.insertAdjacentHTML("beforeend",`<div class="gl">Chat models \u00b7 ${g==="Free tier"?"free or free tier":"paid"}</div>`);
+      ids.forEach(id=>{const P=PROVIDERS[id];
+        let extra="";
+        if(id==="cloudflare")extra=`<div class="kw" style="margin-top:6px"><input class="v7a" placeholder="Account ID" autocapitalize="off" value="${esc(S.keys.cloudflare_acct||"")}"></div>`;
+        else if(id==="ollama")extra=`<div class="kw" style="margin-top:6px"><input class="v7b" placeholder="Server address, e.g. http://192.168.1.5:11434" autocapitalize="off" value="${esc(S.v7.base.ollama||"")}"></div>`;
+        else if(P.generic)extra=`<div class="kw" style="margin-top:6px"><input class="v7b" placeholder="Base URL (optional, default ${esc(P.base)})" autocapitalize="off" value="${esc(S.v7.base[id]||"")}"></div>`;
+        const used=S.bots.filter(b=>b.provider===id).map(b=>b.name).join(", ");
+        box.appendChild(card(id,P.name,"Chat"+(used?" \u00b7 used by "+used:""),P.keyUrl,P.ph,"chat",extra));});
+    });
+    OTHER.forEach(([cat,items])=>{
+      const its=items.filter(it=>hit(it[1])||hit(cat));if(!its.length)return;
+      box.insertAdjacentHTML("beforeend",`<div class="gl">${esc(cat)}</div>`);
+      its.forEach(it=>{const [id,name,url,ph]=it;
+        if(!url){const d=document.createElement("div");d.className="svc";d.innerHTML=`<div class="sh"><div class="sn"><div class="t">${esc(name)}</div><div class="s">No separate key needed</div></div></div>`;box.appendChild(d);return}
+        box.appendChild(card(id,name,"Key slot",url,ph,"svc"))});
+    });
+    if(!q){box.insertAdjacentHTML("beforeend",`<div class="gl">Coming later</div>`);const d=document.createElement("div");d.className="nt";d.textContent=LATER.join(", ")+" need cloud-account sign-in (not just a key). They are not in this version.";box.appendChild(d)}
+    (S.svc.custom||[]).forEach(cs=>{});
+  };
+  inp.querySelector("input").oninput=e=>{S._v7q=e.target.value;draw()};draw();
+  const add=document.createElement("button");add.className="btn addsvc";add.textContent="Add custom service";
+  add.onclick=()=>openSheet(`<h2>Add service</h2><div id="sbody"><div class="fld"><label>Name</label><input id="cs_n" placeholder="e.g. OpenWeather" maxlength="40"></div><div class="fld"><label>Website or base URL (optional)</label><input id="cs_u" placeholder="https://" autocapitalize="off"></div><div class="fld"><label>API key</label><input id="cs_k" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></div><div class="btns"><button class="btn" id="cs_c">Cancel</button><button class="btn pri" id="cs_s">Add</button></div></div>`)||(()=>{$("#cs_c").onclick=closeSheet;$("#cs_s").onclick=()=>{const n=$("#cs_n").value.trim();if(!n){toast("Give it a name",true);return}S.svc.custom.push({id:uid(),name:n,url:$("#cs_u").value.trim(),key:$("#cs_k").value.trim(),on:true});save(true);closeSheet();el.refresh()}})();
+  pb.appendChild(add);
+  const cu=S.svc.custom||[];
+  if(cu.length){pb.appendChild(grp("Your custom services",cu.map(cs=>row({t:esc(cs.name),s:cs.key?"Key saved":"No key",on:()=>{if(confirm("Remove "+cs.name+"?")){S.svc.custom=S.svc.custom.filter(x=>x!==cs);save(true);el.refresh()}}}))))}
+})};
+/* the old pages that listed only two providers */
+window.openConnectors=function(){page("Connectors",pb=>{
+  pb.appendChild(grp("Chat providers",chatIds().filter(hasKey).map(id=>{const P=PROVIDERS[id];const used=S.bots.filter(b=>b.provider===id).map(b=>b.name).join(", ");return row({i:"plug",t:P.name,s:"Connected"+(used?" \u00b7 used by "+used:""),on:openApi,r:CHEV})}).concat(chatIds().some(hasKey)?[]:[row({t:"No chat provider yet",s:"Add a key under API",on:openApi,r:CHEV})])));
+  pb.appendChild(note("Connectors are the services your keys unlock. Add or change keys under API."))})};
+window.keysCount=function(){return chatIds().filter(hasKey).length+Object.values(S.svc.keys||{}).filter(Boolean).length+(S.svc.custom||[]).filter(c=>c.key).length};
+
+/* ---------- skills ---------- */
+const SK="maus.skills";
+let SKILLS=[];try{SKILLS=JSON.parse(localStorage.getItem(SK))||[]}catch(e){}
+const saveSkills=()=>{try{localStorage.setItem(SK,JSON.stringify(SKILLS));return true}catch(e){toast("Not enough storage for that skill",true);return false}};
+function parseFront(t){const m=/^---\s*\n([\s\S]*?)\n---\s*\n?([\s\S]*)$/.exec(t.replace(/^\uFEFF/,""));const o={body:t};if(!m)return o;o.body=m[2];m[1].split("\n").forEach(l=>{const k=/^([A-Za-z_-]+):\s*(.*)$/.exec(l);if(k)o[k[1]]=k[2].replace(/^["']|["']$/g,"")});return o}
+async function inflate(u8){const ds=new DecompressionStream("deflate-raw");const w=ds.writable.getWriter();w.write(u8);w.close();return new Uint8Array(await new Response(ds.readable).arrayBuffer())}
+async function unzip(buf){
+  const u=new Uint8Array(buf),dv=new DataView(buf);let e=-1;
+  for(let i=u.length-22;i>=Math.max(0,u.length-70000);i--){if(dv.getUint32(i,true)===0x06054b50){e=i;break}}
+  if(e<0)throw new Error("Not a zip file");
+  const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const out=[];
+  for(let k=0;k<n;k++){
+    if(dv.getUint32(p,true)!==0x02014b50)break;
+    const meth=dv.getUint16(p+10,true),csz=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),off=dv.getUint32(p+42,true);
+    const name=new TextDecoder().decode(u.subarray(p+46,p+46+nl));p+=46+nl+xl+cl;
+    if(name.endsWith("/"))continue;
+    const lh=off,lnl=dv.getUint16(lh+26,true),lxl=dv.getUint16(lh+28,true);const ds=lh+30+lnl+lxl;
+    out.push({name,meth,csz,ds,u});
+  }
+  return out;
+}
+const TEXTEXT=/\.(md|txt|json|js|mjs|cjs|ts|py|html|css|csv|yaml|yml|toml|sh|xml|svg|ini|cfg)$/i;
+async function addSkillFromFile(f){
+  const name=f.name;
+  if(/\.zip$|\.skill$/i.test(name)){
+    const ents=await unzip(await f.arrayBuffer());
+    const sm=ents.filter(x=>/(^|\/)SKILL\.md$/i.test(x.name)).sort((a,b)=>a.name.length-b.name.length)[0];
+    if(!sm)throw new Error("No SKILL.md in that zip");
+    const root=sm.name.replace(/SKILL\.md$/i,"");
+    const files={};let total=0,skipped=0;
+    for(const x of ents){
+      if(!x.name.startsWith(root))continue;
+      const rel=x.name.slice(root.length);if(!TEXTEXT.test(rel)){skipped++;continue}
+      if(x.csz>2e6){skipped++;continue}
+      let data=x.u.subarray(x.ds,x.ds+x.csz);if(x.meth===8)data=await inflate(data);else if(x.meth!==0){skipped++;continue}
+      if(data.length>400000){skipped++;continue}
+      const txt=new TextDecoder().decode(data);total+=txt.length;if(total>3e6){skipped++;continue}files[rel]=txt;
+    }
+    const fm=parseFront(files["SKILL.md"]||files["skill.md"]||"");
+    const id=uid();SKILLS.push({id,name:fm.name||root.replace(/\/$/,"").split("/").pop()||name.replace(/\.\w+$/,""),desc:fm.description||"",on:true,files:Object.assign({},files,{"SKILL.md":fm.body}),skipped});
+    return SKILLS[SKILLS.length-1];
+  }
+  if(/\.md$/i.test(name)||f.type==="text/markdown"){
+    const t=await f.text();const fm=parseFront(t);SKILLS.push({id:uid(),name:fm.name||name.replace(/\.md$/i,""),desc:fm.description||"",on:true,files:{"SKILL.md":fm.body},skipped:0});return SKILLS[SKILLS.length-1];
+  }
+  throw new Error("Pick a skill .zip or SKILL.md");
+}
+window.openSkills=function(){page("Skills",(pb,el)=>{
+  pb.appendChild(note("Skills are instruction packs like Claude's. Upload a skill .zip (with a SKILL.md) or a SKILL.md file. Agents see the skill list and read a skill when your request matches. Only text files are kept (instructions, scripts, templates). Pictures, audio and video inside the zip are skipped."));
+  const up=row({i:"up",t:"Upload a skill",s:".zip or SKILL.md",on:()=>pickFile(".zip,.skill,.md,application/zip,text/markdown",async f=>{try{toast("Reading skill...");const s=await addSkillFromFile(f);if(saveSkills()){toast("Added "+s.name+(s.skipped?" ("+s.skipped+" non-text files skipped)":""));el.refresh()}else SKILLS.pop()}catch(e){toast(e.message||"Couldn't read that file",true)}})});
+  pb.appendChild(grp("",[up]));
+  if(!SKILLS.length)pb.appendChild(note("No skills yet."));
+  SKILLS.forEach(s=>{
+    const n=Object.keys(s.files).length;
+    pb.appendChild(grp("",[row({i:"puzzle",t:esc(s.name),s:esc((s.desc||"No description").slice(0,110))+" \u00b7 "+n+" file"+(n>1?"s":""),r:tog(s.on),on:()=>{s.on=!s.on;saveSkills();el.refresh()}}),
+      row({i:"trash",t:"Remove "+esc(s.name),on:()=>{if(!confirm("Remove this skill?"))return;SKILLS=SKILLS.filter(x=>x!==s);saveSkills();el.refresh()}})]));
+  });
+})};
+const skillOn=()=>SKILLS.filter(s=>s.on);
+const findSkill=n=>{n=String(n||"").toLowerCase();return SKILLS.find(s=>s.on&&s.name.toLowerCase()===n)||SKILLS.find(s=>s.on&&s.name.toLowerCase().includes(n))};
+const _fullInstr=fullInstr;
+window.fullInstr=fullInstr=function(b){
+  let o=_fullInstr(b);const sk=skillOn();
+  if(sk.length&&toolOn(b,"skills")){
+    o+="\n\nSkills you can use. When the user's request matches one, call use_skill with its name first and follow it exactly. Use read_skill_file for extra files it mentions.\n"+sk.map(s=>"- "+s.name+": "+(s.desc||"").slice(0,300)).join("\n");
+  }
+  if(toolOn(b,"studio"))o+="\n\nVideo and project output: you cannot install software or run code on the phone. To produce a video project, create each file with write_project_file, then call export_project to hand the user a .zip. For simple typography or shape videos you can call render_scenes to render a video on the phone. generate_video uses the user's own video API key and costs their credits, so use it only when asked.";
+  return o.trim();
+};
+/* ---------- zip writer ---------- */
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc32=u=>{let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0};
+function makeZip(files){ // files: {path:string|Uint8Array}
+  const enc=new TextEncoder(),parts=[],cd=[];let off=0;
+  const w16=(a,v)=>a.push(v&255,(v>>8)&255),w32=(a,v)=>a.push(v&255,(v>>8)&255,(v>>16)&255,(v>>>24)&255);
+  for(const[path,data]of Object.entries(files)){
+    const nb=enc.encode(path),d=typeof data==="string"?enc.encode(data):data,crc=crc32(d);
+    const h=[];w32(h,0x04034b50);w16(h,20);w16(h,0x0800);w16(h,0);w16(h,0);w16(h,0x21);w32(h,crc);w32(h,d.length);w32(h,d.length);w16(h,nb.length);w16(h,0);
+    parts.push(new Uint8Array(h),nb,d);
+    const c=[];w32(c,0x02014b50);w16(c,20);w16(c,20);w16(c,0x0800);w16(c,0);w16(c,0);w16(c,0x21);w32(c,crc);w32(c,d.length);w32(c,d.length);w16(c,nb.length);w16(c,0);w16(c,0);w16(c,0);w16(c,0);w32(c,0);w32(c,off);
+    cd.push(new Uint8Array(c),nb);off+=h.length+nb.length+d.length;
+  }
+  let cds=0;cd.forEach(x=>cds+=x.length);const e=[];w32(e,0x06054b50);w16(e,0);w16(e,0);w16(e,Object.keys(files).length);w16(e,Object.keys(files).length);w32(e,cds);w32(e,off);w16(e,0);
+  return new Blob(parts.concat(cd,[new Uint8Array(e)]),{type:"application/zip"});
+}
+window.v7MakeZip=makeZip;
+async function deliverBlob(blob,fname,mime){
+  if(window.Native&&Native.writeChunk&&Native.shareFile){
+    const buf=new Uint8Array(await blob.arrayBuffer());const CH=3*1024*512;let ok=true;
+    for(let i=0;i<buf.length&&ok;i+=CH){let s="";const sl=buf.subarray(i,i+CH);for(let j=0;j<sl.length;j+=8192)s+=String.fromCharCode.apply(null,sl.subarray(j,j+8192));ok=Native.writeChunk(fname,btoa(s),i>0)}
+    if(ok){try{Native.saveFile&&Native.saveFile(fname,mime)}catch(e){}Native.shareFile(fname,mime,"");return"Saved to Downloads and opened the share sheet: "+fname}
+  }
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=fname;document.body.appendChild(a);a.click();setTimeout(()=>{a.remove()},3000);return"Downloaded "+fname;
+}
+window.v7Deliver=deliverBlob;
+/* ---------- project files ---------- */
+let PROJ={};try{PROJ=JSON.parse(localStorage.getItem("maus.proj"))||{}}catch(e){}
+const saveProj=()=>{try{localStorage.setItem("maus.proj",JSON.stringify(PROJ))}catch(e){}};
+const safePath=p=>String(p||"").replace(/\\/g,"/").replace(/^\/+/,"").split("/").filter(x=>x&&x!==".."&&x!==".").join("/");
+async function exportProject(name){
+  const keys=Object.keys(PROJ);if(!keys.length)throw new Error("No project files yet");
+  const nm=(name||"maus-project").replace(/[^A-Za-z0-9_-]+/g,"_");
+  const files={};keys.forEach(k=>files[nm+"/"+k]=PROJ[k]);
+  const r=await deliverBlob(makeZip(files),nm+".zip","application/zip");return r+" ("+keys.length+" files)";
+}
+/* files from a reply: "### FILE: path" or "File: path" before a code block, or path as first-line comment */
+function extractFiles(text){
+  const out={};const re=/(?:^|\n)(?:#{1,4}\s*)?(?:\*\*)?(?:FILE|File|file|Path|path)\s*:\s*`?([^\n`*]+?)`?(?:\*\*)?\s*\n+```[^\n]*\n([\s\S]*?)\n```/g;let m;
+  while((m=re.exec(text)))out[safePath(m[1].trim())]=m[2];
+  return out;
+}
+/* ---------- on-device scene renderer ---------- */
+function rgba(c,a){return c}
+const ease={pop:t=>{const s=1.70158;t=Math.min(1,t);return 1+(s+1)*Math.pow(t-1,3)+s*Math.pow(t-1,2)},out:t=>1-Math.pow(1-Math.min(1,t),3)};
+function drawScene(ctx,W,H,sc,t){
+  const bg=sc.bg||"#111";
+  if(Array.isArray(bg)){const g=ctx.createLinearGradient(0,0,0,H);bg.forEach((c,i)=>g.addColorStop(i/Math.max(1,bg.length-1),c));ctx.fillStyle=g}else ctx.fillStyle=bg;
+  ctx.fillRect(0,0,W,H);
+  (sc.items||[]).forEach(it=>{
+    const d=+it.delay||0,ad=+it.animDur||0.45;const k=Math.max(0,Math.min(1,(t-d)/ad));if(t<d)return;
+    let alpha=1,dx=0,dy=0,sc2=1;const an=it.anim||"fade";
+    if(an==="fade")alpha=ease.out(k);else if(an==="slide-up"){alpha=ease.out(k);dy=(1-ease.out(k))*H*0.06}else if(an==="slide-left"){alpha=ease.out(k);dx=(1-ease.out(k))*W*0.1}else if(an==="pop"){sc2=Math.max(0.01,ease.pop(k));alpha=Math.min(1,k*3)}
+    const x=(it.x==null?0.5:+it.x)*W+dx,y=(it.y==null?0.5:+it.y)*H+dy;
+    ctx.save();ctx.globalAlpha=alpha;ctx.translate(x,y);ctx.scale(sc2,sc2);
+    ctx.fillStyle=it.color||"#fff";
+    if(it.t==="text"){
+      const size=(+it.size||0.07)*W;ctx.font=`${it.weight||"800"} ${size}px ${it.font||"system-ui, sans-serif"}`;ctx.textAlign=it.align||"center";ctx.textBaseline="middle";
+      const maxW=(+it.maxW||0.86)*W;const words=String(it.text||"").split(/\s+/);const lines=[];let cur="";
+      words.forEach(w=>{const tr=cur?cur+" "+w:w;if(ctx.measureText(tr).width>maxW&&cur){lines.push(cur);cur=w}else cur=tr});lines.push(cur);
+      const lh=size*1.2,y0=-(lines.length-1)*lh/2;
+      if(it.stroke){ctx.lineWidth=size*0.12;ctx.strokeStyle=it.stroke;ctx.lineJoin="round";lines.forEach((l,i)=>ctx.strokeText(l,0,y0+i*lh))}
+      lines.forEach((l,i)=>ctx.fillText(l,0,y0+i*lh));
+    }else if(it.t==="rect"){const w=(+it.w||0.3)*W,h=(+it.h||0.1)*H,r=(+it.radius||0)*W;ctx.beginPath();if(ctx.roundRect)ctx.roundRect(-w/2,-h/2,w,h,r);else ctx.rect(-w/2,-h/2,w,h);ctx.fill()}
+    else if(it.t==="circle"){ctx.beginPath();ctx.arc(0,0,(+it.r||0.1)*W,0,7);ctx.fill()}
+    ctx.restore();
+  });
+}
+async function renderScenes(spec,opts){
+  opts=opts||{};if(typeof spec==="string")spec=JSON.parse(spec);
+  const W=+spec.width||540,H=+spec.height||960,fps=+spec.fps||30;const scenes=spec.scenes||[];if(!scenes.length)throw new Error("No scenes");
+  if(!window.MediaRecorder)throw new Error("This phone's web view can't record video");
+  const cv=document.createElement("canvas");cv.width=W;cv.height=H;const ctx=cv.getContext("2d");
+  const total=scenes.reduce((a,s)=>a+(+s.dur||2),0);
+  const stream=cv.captureStream(fps);let actx=null,src=null;
+  if(opts.audio){
+    actx=new (window.AudioContext||window.webkitAudioContext)();const ab=await actx.decodeAudioData(await opts.audio.arrayBuffer());
+    const dst=actx.createMediaStreamDestination();src=actx.createBufferSource();src.buffer=ab;src.connect(dst);dst.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
+  }
+  const mimes=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm;codecs=vp8","video/webm","video/mp4"];
+  const mime=mimes.find(m=>MediaRecorder.isTypeSupported(m))||"";
+  const rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:4e6}:{videoBitsPerSecond:4e6});const chunks=[];rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+  const done=new Promise(r=>rec.onstop=r);
+  drawScene(ctx,W,H,scenes[0],0);
+  rec.start(500);if(src)src.start();
+  const t0=performance.now();
+  await new Promise(res=>{
+    const tick=()=>{
+      const el=(performance.now()-t0)/1000;if(opts.onProgress)opts.onProgress(Math.min(1,el/total));
+      if(el>=total){res();return}
+      let acc=0,i=0;for(;i<scenes.length-1;i++){const dd=+scenes[i].dur||2;if(el<acc+dd)break;acc+=dd}
+      drawScene(ctx,W,H,scenes[i],el-acc);requestAnimationFrame(tick);
+    };requestAnimationFrame(tick);
+  });
+  await new Promise(r=>setTimeout(r,200));rec.stop();await done;if(actx)actx.close();
+  return{blob:new Blob(chunks,{type:(mime||"video/webm").split(";")[0]}),mime:(mime||"video/webm").split(";")[0],sec:total};
+}
+window.v7RenderScenes=renderScenes;
+async function renderAndDeliver(spec,audio,onP){
+  const r=await renderScenes(spec,{audio,onProgress:onP});const ext=/mp4/.test(r.mime)?"mp4":"webm";
+  const msg=await deliverBlob(r.blob,"maus-video-"+Date.now()+"."+ext,r.mime);return msg+" ("+Math.round(r.sec)+" s, "+(r.blob.size/1048576).toFixed(1)+" MB)";
+}
+window.v7RenderAndDeliver=renderAndDeliver;
+/* ---------- video generation APIs (mode B) ---------- */
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const VPROV={
+  fal:{name:"fal.ai",model:"fal-ai/ltx-video",keyId:"fal"},
+  replicate:{name:"Replicate",model:"lightricks/ltx-video",keyId:"replicate"},
+  veo:{name:"Google Veo (Gemini key)",model:"veo-3.0-fast-generate-001",keyId:"gemini",chat:true}
+};
+S.v7.vid=Object.assign({prov:"fal",models:{}},S.v7.vid||{});
+const vkey=p=>((VPROV[p].chat?S.keys:S.svc.keys)[VPROV[p].keyId]||"").trim();
+async function generateVideo(prompt,prov,model,onS){
+  prov=prov||S.v7.vid.prov;const P=VPROV[prov];if(!P)throw new Error("Unsupported provider "+prov);
+  const key=vkey(prov);if(!key)throw new Error("Add your "+P.name+" key under API first");
+  model=model||S.v7.vid.models[prov]||P.model;const st=m=>onS&&onS(m);
+  if(prov==="fal"){
+    const H={"Authorization":"Key "+key,"Content-Type":"application/json"};
+    const r=await getJson("https://queue.fal.run/"+model,{method:"POST",headers:H,body:JSON.stringify({prompt})});
+    for(let i=0;i<120;i++){await sleep(5000);st("Generating... "+(i*5)+"s");const s=await getJson(r.status_url||("https://queue.fal.run/"+model+"/requests/"+r.request_id+"/status"),{headers:H});
+      if(s.status==="COMPLETED"){const o=await getJson(r.response_url||("https://queue.fal.run/"+model+"/requests/"+r.request_id),{headers:H});const u=o.video&&o.video.url||(o.videos&&o.videos[0]&&o.videos[0].url);if(!u)throw new Error("Finished but no video link came back");return u}
+      if(s.status==="FAILED"||s.error)throw new Error("fal.ai failed")}
+    throw new Error("Timed out");
+  }
+  if(prov==="replicate"){
+    const H={"Authorization":"Bearer "+key,"Content-Type":"application/json"};
+    let p=await getJson("https://api.replicate.com/v1/models/"+model+"/predictions",{method:"POST",headers:H,body:JSON.stringify({input:{prompt}})});
+    for(let i=0;i<120;i++){if(p.status==="succeeded"){const o=p.output;const u=Array.isArray(o)?o[0]:o;if(!u)throw new Error("No video link came back");return u}
+      if(p.status==="failed"||p.status==="canceled")throw new Error("Replicate: "+(p.error||p.status));
+      await sleep(5000);st("Generating... "+(i*5)+"s");p=await getJson(p.urls.get,{headers:H})}
+    throw new Error("Timed out");
+  }
+  if(prov==="veo"){
+    const H={"x-goog-api-key":key,"Content-Type":"application/json"};
+    let op=await getJson("https://generativelanguage.googleapis.com/v1beta/models/"+model+":predictLongRunning",{method:"POST",headers:H,body:JSON.stringify({instances:[{prompt}]})});
+    for(let i=0;i<120;i++){if(op.done){if(op.error)throw new Error(op.error.message||"Veo failed");const v=op.response&&op.response.generateVideoResponse&&op.response.generateVideoResponse.generatedSamples;const u=v&&v[0]&&v[0].video&&v[0].video.uri;if(!u)throw new Error("No video link came back (the prompt may have been filtered)");return u+(u.includes("?")?"&":"?")+"key="+encodeURIComponent(key)}
+      await sleep(8000);st("Generating... "+(i*8)+"s");op=await getJson("https://generativelanguage.googleapis.com/v1beta/"+op.name,{headers:H})}
+    throw new Error("Timed out");
+  }
+}
+window.v7GenerateVideo=generateVideo;
+/* ---------- plugins (tools the model can call) ---------- */
+PLUGINS.push(
+ {id:"skills",name:"Skills",desc:"Lets agents read the skills you uploaded (Settings > Skills).",icon:"puzzle",tools:[
+  {name:"use_skill",description:"Load an uploaded skill's instructions (SKILL.md) by name. Call this first when the user's request matches a skill in the skill list.",params:{name:{type:"string",description:"Skill name"}},req:["name"],run:async a=>{const s=findSkill(a.name);if(!s)throw new Error("No skill named "+a.name+". Available: "+skillOn().map(x=>x.name).join(", "));const others=Object.keys(s.files).filter(f=>f!=="SKILL.md");return s.files["SKILL.md"]+(others.length?"\n\n[Other files in this skill, read with read_skill_file: "+others.join(", ")+"]":"")}},
+  {name:"read_skill_file",description:"Read another text file inside an uploaded skill (a script, template or reference).",params:{name:{type:"string",description:"Skill name"},path:{type:"string",description:"File path inside the skill"}},req:["name","path"],run:async a=>{const s=findSkill(a.name);if(!s)throw new Error("Unknown skill");const f=s.files[a.path]??s.files[Object.keys(s.files).find(k=>k.toLowerCase()===String(a.path).toLowerCase())];if(f==null)throw new Error("No such file. Files: "+Object.keys(s.files).join(", "));return f.length>12000?f.slice(0,12000)+"\n...(truncated, "+f.length+" chars total)":f}}]},
+ {id:"studio",name:"Video studio",desc:"Project zip output, on-device video render, and video APIs with your own keys.",icon:"play",tools:[
+  {name:"write_project_file",description:"Add or replace one file in the current video project (relative path, full text content).",params:{path:{type:"string",description:"Relative path like src/scene1.js"},content:{type:"string",description:"Full file content"}},req:["path","content"],run:async a=>{const p=safePath(a.path);if(!p)throw new Error("bad path");PROJ[p]=String(a.content);saveProj();return"Saved "+p+" ("+Object.keys(PROJ).length+" files in project)"}},
+  {name:"export_project",description:"Zip all project files and give the .zip to the user (saved to Downloads and share sheet opens).",params:{name:{type:"string",description:"Project name, no spaces"}},req:[],run:a=>exportProject(a.name)},
+  {name:"render_scenes",description:"Render a simple typography/shape video on the phone from a JSON spec. Spec: {width,height,fps,scenes:[{dur,bg:'#hex'|['#a','#b'],items:[{t:'text',text,x,y,size,color,weight,anim:'fade|pop|slide-up|slide-left',delay},{t:'rect',x,y,w,h,color,radius},{t:'circle',x,y,r,color}]}]}. Positions are fractions 0..1 of width/height; size and r are fractions of width. Takes as long as the video plays.",params:{spec:{type:"string",description:"The JSON spec as a string"}},req:["spec"],run:a=>renderAndDeliver(a.spec,null)},
+  {name:"generate_video",description:"Generate a video with the user's own provider key (fal.ai, Replicate or Google Veo). This spends their provider credits and can take minutes. Only call when the user asked for a generated video. Returns a link.",params:{prompt:{type:"string",description:"Video prompt"},provider:{type:"string",description:"fal, replicate or veo (optional)"}},req:["prompt"],run:async a=>{if(!confirm("Generate a video with "+(VPROV[a.provider||S.v7.vid.prov]||{name:"your provider"}).name+"? This uses your provider credits."))throw new Error("The user cancelled");const u=await generateVideo(a.prompt,a.provider);return"Video ready: "+u}}
+ ]}
+);
+/* ---------- Video studio page ---------- */
+window.openStudio=function(){page("Video studio",(pb,el)=>{
+  pb.appendChild(note("Three ways to get a video. The bot can use any of them when you ask. Install nothing: the phone can't run Claude's tools, so heavy rendering goes through a zip or a provider."));
+  pb.appendChild(grp("Modes",[
+    row({i:"box",t:"C. Project zip",s:"The bot writes the project files, you get one .zip to share or render elsewhere"+(Object.keys(PROJ).length?" \u00b7 "+Object.keys(PROJ).length+" files ready":""),on:openProject,r:CHEV}),
+    row({i:"play",t:"B. Video generation APIs",s:"Your fal.ai, Replicate or Veo key. Costs your credits",on:openVideoApi,r:CHEV}),
+    row({i:"img",t:"On-device render (typography and shapes)",s:"Scene JSON to a video file on this phone, no key, no cost",on:openScenes,r:CHEV}),
+    row({i:"info",t:"A. Server render",s:"Coming later. Needs a hosted server, which costs money",on:null})
+  ]));
+  pb.appendChild(grp("",[row({i:"puzzle",t:"Skills",s:SKILLS.filter(s=>s.on).length+" on",on:openSkills,r:CHEV})]));
+})};
+window.openProject=function(){page("Project zip",(pb,el)=>{
+  pb.appendChild(note("The bot adds files here with its write_project_file tool. You can also paste a reply that uses 'File: path' lines before code blocks, and I will split it into files."));
+  const keys=Object.keys(PROJ);
+  pb.appendChild(grp("Files ("+keys.length+")",keys.length?keys.map(k=>row({t:esc(k),s:Math.ceil(PROJ[k].length/1024)+" KB",on:()=>{if(confirm("Delete "+k+"?")){delete PROJ[k];saveProj();el.refresh()}}})):[row({t:"No files yet"})]));
+  pb.appendChild(grp("",[
+   row({i:"up",t:"Export as .zip",s:"Saves to Downloads and opens Share",on:async()=>{try{toast(await exportProject("maus-project"))}catch(e){toast(e.message,true)}}}),
+   row({i:"copy",t:"Add files from pasted reply",on:()=>{const t=prompt("Paste the bot's reply here");if(!t)return;const f=extractFiles(t);const n=Object.keys(f).length;if(!n){toast("No 'File: path' blocks found",true);return}Object.assign(PROJ,f);saveProj();toast("Added "+n+" files");el.refresh()}}),
+   row({i:"trash",t:"Clear project",on:()=>{if(confirm("Delete all project files?")){PROJ={};saveProj();el.refresh()}}})]));
+})};
+window.openVideoApi=function(){page("Video generation APIs",(pb,el)=>{
+  pb.appendChild(note("Uses your own provider key from API. Each video costs credits on that account, and the app asks before every run. Not tested against live accounts yet, so tell me if a provider errors."));
+  const v=S.v7.vid;
+  pb.appendChild(grp("Provider",Object.entries(VPROV).map(([k,P])=>row({t:P.name,s:vkey(k)?"Key saved":"No key (add under API)",r:v.prov===k?'<svg class="chk" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg>':"",on:()=>{v.prov=k;save(true);el.refresh()}}))));
+  const m=document.createElement("div");m.className="fld pf";m.innerHTML=`<label>Model</label><input value="${esc(v.models[v.prov]||VPROV[v.prov].model)}" autocapitalize="off" spellcheck="false"><div class="h">Provider model ID. Change it if the default is retired.</div>`;m.querySelector("input").oninput=e=>{v.models[v.prov]=e.target.value.trim();save()};pb.appendChild(m);
+  const p=document.createElement("div");p.className="fld pf";p.innerHTML=`<label>Prompt</label><textarea id="v7vp" placeholder="Describe the video"></textarea>`;pb.appendChild(p);
+  const out=document.createElement("div");out.className="nt";pb.appendChild(out);
+  pb.appendChild(grp("",[row({i:"play",t:"Generate",on:async()=>{const pr=p.querySelector("textarea").value.trim();if(!pr){toast("Write a prompt",true);return}if(!confirm("This uses credits on your "+VPROV[v.prov].name+" account. Continue?"))return;try{const u=await generateVideo(pr,v.prov,null,s=>out.textContent=s);out.innerHTML=`Done. <a href="${esc(u)}">Open video</a>`;copyText(u)}catch(e){out.textContent="Failed: "+e.message}}})]));
+  pb.appendChild(note("Other video providers in your list (Runway, Kling, Luma, Pika, PixVerse, Vidu, HeyGen, LTX, MiniMax) have key slots under API. Their generation flows are not built yet."));
+})};
+window.openScenes=function(){page("On-device render",(pb,el)=>{
+  pb.appendChild(note("Paste a scene JSON (the bot can write it: ask it to use render_scenes, or ask for the JSON). Renders in real time, so a 20 s video takes 20 s. Keep this screen open while it records. Output is a WebM, or MP4 if your phone supports recording it."));
+  const sample={width:540,height:960,fps:30,scenes:[{dur:2,bg:["#0f2027","#2c5364"],items:[{t:"text",text:"IN THIS TOWN",y:0.4,size:0.1,color:"#fff",anim:"pop"},{t:"text",text:"never press button 13",y:0.55,size:0.06,color:"#ffd166",anim:"slide-up",delay:0.5}]},{dur:2,bg:"#7a1f1f",items:[{t:"circle",x:0.5,y:0.5,r:0.18,color:"#f5f5f5",anim:"pop"},{t:"text",text:"13",y:0.5,size:0.2,color:"#7a1f1f",anim:"pop",delay:0.2}]}]};
+  const p=document.createElement("div");p.className="fld pf";p.innerHTML=`<label>Scene JSON</label><textarea id="v7sj" style="min-height:220px;font-family:monospace;font-size:12px">${esc(JSON.stringify(sample,null,1))}</textarea>`;pb.appendChild(p);
+  let audio=null;const out=document.createElement("div");out.className="nt";
+  const ar=row({i:"wave",t:"Add a voiceover (optional)",s:"Pick an audio file",on:()=>pickFile("audio/*",f=>{audio=f;ar.querySelector(".s").textContent=f.name})});
+  pb.appendChild(grp("",[ar,row({i:"play",t:"Render video",on:async()=>{try{out.textContent="Rendering...";out.textContent=await renderAndDeliver(p.querySelector("textarea").value,audio,x=>out.textContent="Rendering "+Math.round(x*100)+"%")}catch(e){out.textContent="Failed: "+e.message}}})]));
+  pb.appendChild(out);
+})};
+/* ---------- settings rows + version ---------- */
+window.VERSION_V7=V7;
+})();

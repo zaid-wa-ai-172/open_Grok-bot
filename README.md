@@ -105,3 +105,10 @@ The `desktop/` folder wraps the same web app in Electron, so chats, keys, Groq/G
 The installers are not code-signed (no paid certificates). Windows: SmartScreen says unknown publisher, click More info then Run anyway. Mac: right-click the app, choose Open the first time; if macOS says it is damaged, run `xattr -cr "/Applications/Maus Bot.app"`. Linux: make the AppImage executable (`chmod +x`) and run it, or install the .deb.
 
 Run from source: `cd desktop && npm install && npm start`.
+
+
+## v7.0
+- 27 chat providers (free and paid), each with your own key; live model list picker per agent; effort selector (Low/Medium/High) for models that support it.
+- Key slots for image, video, speech, music, search, OCR, translation and vector database services.
+- Skills: upload a Claude-style skill zip or SKILL.md; agents read them on demand.
+- Video studio: project zip output, on-device typography/shape render (WebM), video generation through fal.ai, Replicate or Google Veo with your own key. Server render is not built yet.

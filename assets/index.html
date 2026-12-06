@@ -285,7 +285,7 @@ function defaults(){
   return {keys:{groq:"",gemini:""},bots:[b1,b2],threads:{},active:{bot:b1.id,thread:null}};
 }
 let S;try{S=JSON.parse(localStorage.getItem(KEY))||defaults()}catch(e){S=defaults()}
-const VERSION="6.2";
+const VERSION="7.0";
 S.keys=S.keys||{groq:"",gemini:""};S.threads=S.threads||{};
 S.set=Object.assign({theme:"system",font:"default",haptic:true,defTab:"last",markdown:true,awake:true,showModel:true,speak:false,vibDone:true,secure:false,name:""},S.set||{});
 S.svc=S.svc||{};S.svc.on=Object.assign({groq:true,gemini:true,youtube:true,calendar:true},S.svc.on||{});S.svc.keys=S.svc.keys||{youtube:"",calendar:""};S.svc.custom=S.svc.custom||[];
@@ -393,14 +393,14 @@ function msgEl(m,i){
 function renderHeader(){
   const b=bot();
   $("#botpill").innerHTML=avatar(b,26)+`<span class="nm">${esc(b.name)}</span>${S.set.showModel?`<span class="md">${esc(b.model)}</span>`:""}`;
-  const n=(S.keys.groq?1:0)+(S.keys.gemini?1:0);
+  const n=Object.keys(PROVIDERS).filter(k=>(S.keys[k]||"").trim()).length;
   $("#keystat").textContent=n?`${n} key${n>1?"s":""} saved`:"Add your API keys";
   $("#cmpfoot").textContent="";
 }
 function renderChat(){
   const b=bot(),t=curThread();col.innerHTML="";
   if(!t||!t.messages.length){
-    const keyOk=!!(S.keys[b.provider]||"").trim();
+    const keyOk=!!(S.keys[b.provider]||"").trim()||b.provider==="ollama";
     const e=document.createElement("div");e.className="empty";
     e.innerHTML=`${avatar(b,64)}<div class="t">${esc(b.name)}</div><div class="d">${esc(b.desc||"Ask me anything.")}</div>`+
       (keyOk?`<div class="chips">${["Explain something simply","Help me write a message","Give me a quick idea","What can you do?"].map(x=>`<button class="chip">${x}</button>`).join("")}</div>`:
@@ -429,7 +429,7 @@ function send(){
   let text=inp.value.trim();if(!text&&!ATT.length)return;
   if(imgMode||/^\/image\s/i.test(text)){makeImage(text.replace(/^\/image\s+/i,""));return}
   const b=bot();
-  if(!(S.keys[b.provider]||"").trim()){toast("Add your "+PROVIDERS[b.provider].name+" API key first",true);openApi();return}
+  if(!(S.keys[b.provider]||"").trim()&&b.provider!=="ollama"){toast("Add your "+PROVIDERS[b.provider].name+" API key first",true);openApi();return}
   if(S.svc.on[b.provider]===false){toast(PROVIDERS[b.provider].name+" is turned off in API settings",true);return}
   buzz(10);
   const t=curThread(true);
@@ -602,6 +602,8 @@ function openSettings(){
       row({i:"spark",t:"Proactive assistant",s:S.pro&&S.pro.enabled?"On \u00b7 "+S.pro.times.join(", "):"Off",on:openProactive}),
       row({i:"app",t:"Apps and sharing",s:"Share in and out, open apps",on:openAppsPage}),
       row({i:"puzzle",t:"Plugins",s:PLUGINS.filter(p=>plugOn(p.id)).length+" on",on:openPlugins}),
+      row({i:"puzzle",t:"Skills",s:"Upload skills like Claude",on:openSkills}),
+      row({i:"play",t:"Video studio",s:"Project zip, on-device render, video APIs",on:openStudio}),
       row({i:"img",t:"Image generation",s:S.img.engine==="gemini"?"Gemini":"Pollinations (free)",on:openImageSettings}),
       row({i:"sliders",t:"Capabilities",on:openCaps}),
       togRow({i:"spark",t:"Animated avatars",s:"Float, blink and look around"},S.set,"anim",v=>document.body.classList.toggle("noanim",!v)),
@@ -633,7 +635,7 @@ function openPrivacy(){page("Privacy",(pb,el)=>{
   pb.appendChild(grp("",[togRow({i:"shield",t:"Block screenshots and screen recording"},S.set,"secure",v=>{try{Native.secure(v)}catch(e){}})]));
   pb.appendChild(grp("Your data",[
     row({i:"trash",t:"Delete all chats",on:()=>{if(!confirm("Delete all chats for every bot?"))return;S.threads={};S.active.thread=null;save(true);renderChat();renderDrawer();toast("Chats deleted")}}),
-    row({i:"key",t:"Clear all API keys",on:()=>{if(!confirm("Remove every saved API key from this phone?"))return;S.keys={groq:"",gemini:""};S.svc.keys={youtube:"",calendar:""};S.svc.custom.forEach(c=>c.key="");save(true);syncPro();renderChat();toast("Keys cleared")}})]));
+    row({i:"key",t:"Clear all API keys",on:()=>{if(!confirm("Remove every saved API key from this phone?"))return;S.keys={groq:"",gemini:""};S.svc.keys={};S.svc.custom.forEach(c=>c.key="");save(true);syncPro();renderChat();toast("Keys cleared")}})]));
   pb.appendChild(note("Chats and agents are stored on this phone, and backed up to your account only if you sign in. API keys stay on this phone. Chat text goes to Groq or Google when you send a message, using your own key. No analytics."))})}
 function shareText(t){try{if(window.Native&&Native.share){Native.share(t);return}}catch(e){}if(navigator.share){navigator.share({text:t}).catch(()=>{});return}copyText(t);toast("Copied")}
 function threadText(th,b){return (th.title||"Chat")+" ("+b.name+")\n\n"+th.messages.map(m=>(m.role==="user"?"You":b.name)+": "+m.content).join("\n\n")}
@@ -691,7 +693,7 @@ const PERSONA="You are a proactive personal assistant. You call the user \"Boss\
 S.pro=Object.assign({enabled:false,botId:"",times:["11:00","18:30"],persona:PERSONA},S.pro||{});
 function proContext(){const out=[];S.bots.forEach(b=>(S.threads[b.id]||[]).slice(0,4).forEach(t=>t.messages.filter(m=>m.role==="user").slice(-2).forEach(m=>out.push({ts:t.ts,txt:m.content.replace(/\s+/g," ").slice(0,140)}))));return out.sort((a,b)=>b.ts-a.ts).slice(0,6).map(x=>"- "+x.txt).join("\n")}
 let syncT=0;
-function syncPro(now){clearTimeout(syncT);const f=()=>{try{if(!window.Native||!Native.setProactive)return;const b=S.bots.find(x=>x.id===S.pro.botId)||bot();Native.setProactive(JSON.stringify({enabled:!!S.pro.enabled,times:S.pro.times,botId:b.id,botName:b.name,provider:b.provider,model:b.model,instructions:b.instructions||"",persona:S.pro.persona||PERSONA,keys:S.keys,context:proContext()}))}catch(e){}};now?f():syncT=setTimeout(f,1500)}
+function syncPro(now){clearTimeout(syncT);const f=()=>{try{if(!window.Native||!Native.setProactive)return;let b=S.bots.find(x=>x.id===S.pro.botId)||bot();if(b.provider!=="groq"&&b.provider!=="gemini"){const alt=S.bots.find(x=>(x.provider==="groq"||x.provider==="gemini")&&(S.keys[x.provider]||"").trim());if(alt)b=alt}Native.setProactive(JSON.stringify({enabled:!!S.pro.enabled,times:S.pro.times,botId:b.id,botName:b.name,provider:b.provider,model:b.model,instructions:b.instructions||"",persona:S.pro.persona||PERSONA,keys:S.keys,context:proContext()}))}catch(e){}};now?f():syncT=setTimeout(f,1500)}
 function openProactive(){page("Proactive assistant",(pb,el)=>{
   const hasN=window.Native&&Native.notifAllowed?Native.notifAllowed():true;
   const g1=[];
@@ -842,22 +844,24 @@ function startChat(b,hist,onDelta,onDone,onErr,onTool,onToolDone){
   const cb={delta:onDelta,done:onDone,err:onErr,tool:c=>onTool&&onTool(c),toolDone:()=>onToolDone&&onToolDone()};
   if(hist.length&&hist[0].role==="assistant")hist=[{role:"user",content:"(Hi)"}].concat(hist);
   const key=(S.keys[b.provider]||"").trim();
-  let tools=activeTools(b),cancelled=false,cancelInner=null,rounds=0,retriedNoTools=false;
+  let tools=activeTools(b),cancelled=false,cancelInner=null,rounds=0,retriedNoTools=false,noEffort=false;
   const gem=b.provider==="gemini";
   const hasImg=hist.some(m=>m.images&&m.images.length);
   const sys=fullInstr(b);
   const gparts=m=>{const p=[{text:m.content}];(m.images||[]).forEach(d=>{const mm=/^data:([^;]+);base64,(.*)$/.exec(d);if(mm)p.push({inlineData:{mimeType:mm[1],data:mm[2]}})});return p};
   const work=gem?hist.map(m=>({role:m.role==="assistant"?"model":"user",parts:gparts(m)})):(sys?[{role:"system",content:sys}]:[]).concat(hist.map(m=>m.images&&m.images.length?{role:m.role,content:[{type:"text",text:m.content}].concat(m.images.map(d=>({type:"image_url",image_url:{url:d}})))}:{role:m.role,content:m.content}));
-  const gmodel=!gem&&hasImg&&!isVision(b.model)?VISION_GROQ:b.model;if(gmodel!==b.model)toast("Using a vision model for this image");
+  const gmodel=!gem&&b.provider==="groq"&&hasImg&&!isVision(b.model)?VISION_GROQ:b.model;if(gmodel!==b.model)toast("Using a vision model for this image");
   function build(){
     if(gem){
-      const body={contents:work};if(sys)body.systemInstruction={parts:[{text:sys}]};
+      const body={contents:work};if(sys)body.systemInstruction={parts:[{text:sys}]};if(!noEffort){const tc=v7GeminiThinking(b.model,v7Effort(b));if(tc)body.generationConfig={thinkingConfig:tc}}
       if(tools.length)body.tools=[{functionDeclarations:tools.map(t=>{const d={name:t.name,description:t.description};if(Object.keys(t.params).length)d.parameters=schemaOf(t,true);return d})}];
       return{url:`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(b.model)}:streamGenerateContent?alt=sse`,headers:{"Content-Type":"application/json","x-goog-api-key":key},body};
     }
-    const body={model:gmodel,stream:true,messages:work};
+    const body={model:gmodel,stream:true,messages:work};if(!noEffort)v7EffortBody(b,body);
     if(tools.length){body.tools=tools.map(t=>({type:"function",function:{name:t.name,description:t.description,parameters:schemaOf(t,false)}}));body.tool_choice="auto"}
-    return{url:"https://api.groq.com/openai/v1/chat/completions",headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},body};
+    let cu;try{cu=b.provider==="groq"?"https://api.groq.com/openai/v1/chat/completions":v7ChatUrl(b.provider)}catch(e){setTimeout(()=>cb.err("0\n"+e.message),0);cu="http://invalid.invalid/"}
+    const hd={"Content-Type":"application/json"};if(key)hd.Authorization="Bearer "+key;
+    return{url:cu,headers:hd,body};
   }
   function step(){
     const acc={text:"",calls:[],fparts:[]};const r=build();
@@ -872,7 +876,8 @@ function startChat(b,hist,onDelta,onDone,onErr,onTool,onToolDone){
         const calls=gem?acc.fparts.map((p,i)=>({id:"g"+i,name:p.functionCall.name,args:JSON.stringify(p.functionCall.args||{})})):acc.calls.filter(Boolean);
         if(calls.length&&rounds++<5)runCalls(calls,acc);else cb.done();
       }else if(k==="err"){
-        if(tools.length&&!retriedNoTools&&/tool|function/i.test(d)&&/^400/.test(d)){retriedNoTools=true;tools=[];step();return}
+        if(!noEffort&&v7Effort(b)&&/^(400|422)/.test(d)&&/effort|reasoning|thinking|unknown|unrecognized|not support/i.test(d)){noEffort=true;step();return}
+        if(tools.length&&!retriedNoTools&&/tool|function/i.test(d)&&/^(400|422)/.test(d)){retriedNoTools=true;tools=[];step();return}
         cb.err(friendly(d,b));
       }
     });
@@ -1096,11 +1101,7 @@ function openAgent(id,tpl){
     sd.querySelector("#a_st").onclick=e=>{const c=e.target.closest("[data-s]");if(!c)return;const t=b.styleTags=b.styleTags||[];const i=t.indexOf(c.dataset.s);i<0?t.push(c.dataset.s):t.splice(i,1);c.classList.toggle("on")};
     sd.querySelector("textarea").oninput=e=>b.style=e.target.value;
     F("System instructions",`<textarea placeholder="How should this agent behave?">${esc(b.instructions||"")}</textarea>`).querySelector("textarea").oninput=e=>b.instructions=e.target.value;
-    const md=F("Model",`<select><option value="groq">Groq</option><option value="gemini">Gemini</option></select><input style="margin-top:8px" value="${esc(b.model)}" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Model ID"><div class="mchips" id="a_ch" style="margin-top:8px"></div>`,"Each agent can use a different provider and model. Type any model ID.");
-    const sel=md.querySelector("select"),mi=md.querySelector("input"),ch=md.querySelector("#a_ch");sel.value=b.provider;
-    const chips=()=>ch.innerHTML=PROVIDERS[b.provider].models.map(m=>`<button class="chip" data-m="${m}">${m}${m===PROVIDERS[b.provider].fast?" \u00b7 fast":""}</button>`).join("");chips();
-    ch.onclick=e=>{const c=e.target.closest("[data-m]");if(c){mi.value=b.model=c.dataset.m}};
-    sel.onchange=()=>{b.provider=sel.value;mi.value=b.model=PROVIDERS[b.provider].models[0];chips()};mi.oninput=e=>b.model=e.target.value.trim();
+    v7ModelField(b,F);
     const rows=PLUGINS.map(p=>{const v=b.tools&&b.tools[p.id];const lab=v===undefined?"Default":v?"On":"Off";const r=row({i:p.icon,t:esc(p.name),s:esc(p.desc.split(".")[0]),r:`<span class="tri">${lab}</span>`,on:()=>{b.tools=b.tools||{};const cur=b.tools[p.id];if(cur===undefined)b.tools[p.id]=true;else if(cur===true)b.tools[p.id]=false;else delete b.tools[p.id];el.refresh()}});return r});
     pb.appendChild(grp("Tools for this agent",rows));pb.appendChild(note("Tap to cycle Default, On, Off. Default follows the Plugins page."));
     const mem=b.mem||(b.mem=[]);
@@ -1108,7 +1109,7 @@ function openAgent(id,tpl){
     pb.appendChild(grp("Memory",mr.length?mr:[row({t:"Nothing remembered yet",s:"Turn on the Memory tool and the agent saves facts as you chat."})]));
     pb.appendChild(note("Memory belongs to this agent only. It is sent to the model as part of the instructions."));
     const acts=[];
-    acts.push(row({i:"check",t:nb?"Create agent":"Save changes",on:()=>{const nm=(b.name||"").trim();if(!nm){toast("Give it a name",true);return}b.name=nm;b.model=(b.model||"").trim()||PROVIDERS[b.provider].models[0];if(!b.desc||b.desc.startsWith("Your bot "))b.desc=b.job||"Your agent "+nm+".";
+    acts.push(row({i:"check",t:nb?"Create agent":"Save changes",on:()=>{const nm=(b.name||"").trim();if(!nm){toast("Give it a name",true);return}b.name=nm;b.model=(b.model||"").trim()||(PROVIDERS[b.provider].models||[])[0]||"";if(!b.model){toast("Pick a model first (tap Load models)",true);return}if(!b.desc||b.desc.startsWith("Your bot "))b.desc=b.job||"Your agent "+nm+".";
       if(nb){S.bots.push(b);S.active={bot:b.id,thread:null}}else S.bots=S.bots.map(x=>x.id===b.id?{...x,...b}:x);
       save(true);renderChat();renderDrawer();renderHeader();done();toast("Saved")}}));
     if(!nb){
@@ -1522,4 +1523,5 @@ if(!S.keys.groq&&!S.keys.gemini)setTimeout(()=>{if(!sw.classList.contains("on")&
 setTimeout(()=>window.__resume(),300);
 window.addEventListener("resize",()=>toBottom());
 </script>
+<script src="v7.js"></script>
 </body></html>
